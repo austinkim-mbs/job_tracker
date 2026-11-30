@@ -27,12 +27,12 @@ import time
 import requests
 from django.core.management.base import BaseCommand
 
+from config import CRAWLER_USER_AGENT as USER_AGENT
 from job_crawler import RateLimiter
 from tracker.management.commands.import_toolforge import domain_to_slug, load_tools, name_to_slug
 from tracker.models import Company
 
 CDX_ENDPOINT = "https://web.archive.org/cdx/search/cdx"
-USER_AGENT = "job-tracker-crawler/0.1 (personal job search)"
 # Matched server-side via CDX's own regex filter (not pulled-then-filtered
 # locally) -- pulling first, then filtering client-side doesn't work because
 # CDX returns rows in urlkey (roughly alphabetical) order by default, and for

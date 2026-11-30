@@ -24,3 +24,18 @@ resume_*.txt
 Resume_*.pdf*
 # golden-set pseudonym -> real company/title/location mapping (local only)
 interview_funnel/eval/*.local.json
+
+# --- local-only data: personal application history, raw emails, run output ---
+logs/
+applications_applied.csv
+Details.txt
+eval_v2_run.log
+*.log
+confusing_locations.csv
+new_company_ids.txt
+cephla_similar_companies.txt
+interview_funnel/eval/golden_emails.json
+interview_funnel/eval/job_app_confirmation_emails_anonymized.csv
+# generated exports / scratch copies of postings
+unranked_companies.csv
+vantagescore_*.txt

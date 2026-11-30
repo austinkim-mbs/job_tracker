@@ -51,11 +51,11 @@ from django.db.utils import OperationalError
 from playwright.sync_api import Error as PlaywrightError, sync_playwright
 
 from comp_parser import parse_comp_range
+from config import CRAWLER_USER_AGENT as USER_AGENT
 from job_crawler import RateLimiter
 from tracker.management.commands.fetch_postings import FETCHERS, single_location
 from tracker.models import Company, Posting
 
-USER_AGENT = "job-tracker-crawler/0.1 (personal job search)"
 FIELDNAMES = ["domain", "careers_url", "status", "platform", "postings_found", "notes"]
 UPSERT_MAX_RETRIES = 4
 

@@ -26,14 +26,13 @@ from dataclasses import dataclass
 
 import requests
 
-from config import BASE_DIR
+from config import BASE_DIR, CRAWLER_USER_AGENT as USER_AGENT
 from slug_filters import is_garbage_slug
 
 log = logging.getLogger(__name__)
 
 CDX_ENDPOINT = "https://web.archive.org/cdx/search/cdx"
 STATE_PATH = os.path.join(BASE_DIR, "crawler_state.json")
-USER_AGENT = "job-tracker-crawler/0.1 (personal job search)"
 
 
 class RateLimiter:

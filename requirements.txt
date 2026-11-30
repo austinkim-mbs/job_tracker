@@ -1,11 +1,11 @@
-anthropic
-google-auth
-google-auth-oauthlib
-google-api-python-client
-pdfplumber
-sqlalchemy
-python-dotenv
-pywin32
-requests
-django
-playwright
+anthropic==0.96.0
+Django==6.0.7
+google-api-python-client==2.194.0
+google-auth==2.49.2
+google-auth-oauthlib==1.3.1
+pdfplumber==0.11.9
+playwright==1.62.0
+python-dotenv==1.2.2
+pywin32==311; sys_platform == "win32"
+requests==2.34.2
+SQLAlchemy==2.0.49

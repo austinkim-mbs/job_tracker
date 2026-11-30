@@ -9,6 +9,7 @@ from django.db.utils import OperationalError
 from django.utils.dateparse import parse_datetime
 
 from comp_parser import parse_comp_range
+from config import CRAWLER_USER_AGENT
 from job_crawler import RateLimiter
 from tracker.location_utils import classify_location, classify_location_dict, is_engineering_title
 from tracker.models import Company, Posting
@@ -109,7 +110,7 @@ def fetch_and_upsert_company(session, company, fetch) -> dict:
 
     return {"postings": total_postings}
 
-USER_AGENT = "job-tracker-crawler/0.1 (personal job search)"
+USER_AGENT = CRAWLER_USER_AGENT
 _TAG_RE = re.compile(r"<[^>]+>")
 
 

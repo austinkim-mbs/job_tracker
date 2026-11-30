@@ -24,6 +24,10 @@ CLASSIFIER_BACKEND = os.environ.get("CLASSIFIER_BACKEND", "claude")
 OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5:7b")
 
+# Sent with every crawler request. Public APIs (Wayback CDX, ATS boards) ask
+# automated clients to include contact info -- put yours in .env, not here.
+CRAWLER_USER_AGENT = os.environ.get("CRAWLER_USER_AGENT", "job-tracker-crawler/0.1 (personal job search)")
+
 # Polling
 POLL_INTERVAL_SECONDS = 300  # every 5 minutes
 
