@@ -20,6 +20,7 @@ crash can't happen regardless of how many platforms run at once.
 Run: python manage.py fetch_preferred_companies
      python manage.py fetch_preferred_companies --tier 1
      python manage.py fetch_preferred_companies --platform ashby
+     python manage.py fetch_preferred_companies --exclude-platform gem
 """
 
 import os
@@ -46,14 +47,28 @@ class Command(BaseCommand):
             "--platform", choices=list(FETCHERS.keys()), default=None,
             help="only refresh this ATS platform instead of the whole watchlist",
         )
+        parser.add_argument(
+            "--exclude-platform", choices=list(FETCHERS.keys()), action="append", default=None,
+            help="skip this ATS platform (repeatable); mutually exclusive with --platform. Useful for "
+                 "running a slow platform like gem in its own separate invocation so it doesn't hold up "
+                 "the rest of the watchlist.",
+        )
         parser.add_argument("--rps", type=float, default=None, help="override every platform's default rate limit")
 
     def handle(self, *args, **options):
+        if options["platform"] and options["exclude_platform"]:
+            self.stderr.write("--platform and --exclude-platform are mutually exclusive")
+            return
+
         companies = Company.objects.filter(preference_rank__isnull=False, is_invalid=False)
         if options["tier"] is not None:
             companies = companies.filter(preference_rank=options["tier"])
 
-        platforms = [options["platform"]] if options["platform"] else list(FETCHERS.keys())
+        if options["platform"]:
+            platforms = [options["platform"]]
+        else:
+            excluded = set(options["exclude_platform"] or [])
+            platforms = [p for p in FETCHERS.keys() if p not in excluded]
 
         with tempfile.TemporaryDirectory(prefix="fetch_preferred_") as tmpdir:
             procs = []

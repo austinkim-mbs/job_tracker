@@ -38,6 +38,7 @@ Run: python manage.py discover_consider_board
 """
 
 import re
+import time
 
 import requests
 from django.core.management.base import BaseCommand, CommandError
@@ -59,6 +60,17 @@ MAX_PAGES = 500  # hard safety cap (== 50k jobs at PAGE_SIZE=100) in case total/
 # this many consecutive pages, rather than always paying for the full crawl.
 STALE_PAGE_LIMIT = 20
 
+# 2026-11-09: the scheduled Saturday ~4am run failed DNS resolution of
+# jobs.lsvp.com (a CNAME to boards.consider.com, resolved via the home router)
+# on 3 of 4 runs (Oct 17/31, Nov 7) while the same run reached web.archive.org
+# fine -- so the network was up, this one lookup was just flaky at that hour.
+# The scheduled script's single 20s-later retry wasn't enough. Retry transient
+# failures (DNS/connection errors, timeouts, 429/5xx) with backoff instead:
+# 15s doubling over 6 attempts = ~7.75 min of patience per request.
+RETRY_ATTEMPTS = 6
+RETRY_INITIAL_BACKOFF = 15.0
+RETRYABLE_STATUS = {429, 500, 502, 503, 504}
+
 
 class Command(BaseCommand):
     help = __doc__
@@ -79,7 +91,7 @@ class Command(BaseCommand):
         consider.headers["User-Agent"] = USER_AGENT
 
         landing_url = f"https://{host}/jobs?locations={location.replace(' ', '+')}"
-        resp = consider.get(landing_url, timeout=20)
+        resp = self._request(consider, "GET", landing_url)
         match = CSRF_RE.search(resp.text)
         if not match:
             raise CommandError(f"Couldn't find a csrfToken on {landing_url} -- board layout may have changed")
@@ -92,7 +104,7 @@ class Command(BaseCommand):
         # of a DB round-trip each. New ones found during the run are added to
         # this same set so a company posting multiple jobs in the same run
         # (or across pages) only gets a single get_or_create call.
-        known = set(Company.objects.values_list("ats_platform", "slug"))
+        known = {(p, s.lower()) for p, s in Company.objects.values_list("ats_platform", "slug")}
         self.stdout.write(f"{len(known)} companies already known before this run")
 
         search_url = f"https://{host}/api-boards/search-jobs"
@@ -119,8 +131,7 @@ class Command(BaseCommand):
                 "board": {"id": board_id, "isParent": True},
                 "query": {"locations": [location], "promoteFeatured": True},
             }
-            resp = consider.post(search_url, json=body, timeout=20)
-            resp.raise_for_status()
+            resp = self._request(consider, "POST", search_url, json=body)
             data = resp.json()
             jobs = data.get("jobs", [])
             if not jobs:
@@ -139,6 +150,7 @@ class Command(BaseCommand):
                         unsupported_companies.add(unknown_company)
                         page_found_something_new = True
                     continue
+                direct = (direct[0], direct[1].lower()) if direct[1] else direct
                 if direct in known:
                     continue  # already onboarded -- the normal sweep/preferred pull already covers it
                 known.add(direct)
@@ -173,3 +185,22 @@ class Command(BaseCommand):
             f"(run fetch_postings.py or a scoped dump_postings.py/ingest_postings.py pass to pull their postings), "
             f"{len(unsupported_companies)} companies seen on an unsupported ATS (skipped, can't fetch those ourselves)"
         )
+
+    def _request(self, session, method, url, **kwargs):
+        """session.request with retry/backoff on transient failures (see RETRY_ATTEMPTS)."""
+        backoff = RETRY_INITIAL_BACKOFF
+        for attempt in range(1, RETRY_ATTEMPTS + 1):
+            try:
+                resp = session.request(method, url, timeout=20, **kwargs)
+                if resp.status_code not in RETRYABLE_STATUS:
+                    resp.raise_for_status()
+                    return resp
+                problem = f"HTTP {resp.status_code}"
+            except (requests.ConnectionError, requests.Timeout) as e:
+                problem = f"{type(e).__name__}: {e}"
+            if attempt == RETRY_ATTEMPTS:
+                raise CommandError(f"{method} {url} still failing after {RETRY_ATTEMPTS} attempts -- last error: {problem}")
+            self.stderr.write(f"{method} {url} failed (attempt {attempt}/{RETRY_ATTEMPTS}: {problem}) -- retrying in {backoff:.0f}s")
+            self.stderr.flush()
+            time.sleep(backoff)
+            backoff *= 2

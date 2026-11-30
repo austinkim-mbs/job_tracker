@@ -12,14 +12,24 @@ see Company.preference_rank docstring) unless --force is passed.
 
 from django.core.management.base import BaseCommand
 
-from tracker.location_utils import classify_location, is_engineering_title
+from tracker.location_utils import US_STATES, classify_location, is_engineering_title
 from tracker.models import Company, Posting
 
 TIER1_STATES = {"CA", "NY"}
 
 
+def normalize_state(state: str) -> str:
+    """"California"/"ca" -> "CA". Ashby's structured locations store the full
+    state name while classify_location() returns the abbreviation -- before
+    2026-11-10 tier_for only matched "CA"/"NY", so every company whose
+    California/New York postings came through as full names (e.g. Mantle, all
+    SF) was silently ranked tier 2 instead of 1."""
+    s = (state or "").strip()
+    return US_STATES.get(s.lower(), s.upper())
+
+
 def tier_for(region: str, state: str) -> int:
-    if region == "remote" or state in TIER1_STATES:
+    if region == "remote" or normalize_state(state) in TIER1_STATES:
         return 1
     if region in ("us", "europe"):
         return 2
