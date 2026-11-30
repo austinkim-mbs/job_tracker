@@ -22,7 +22,8 @@ class PostingAdmin(admin.ModelAdmin):
 
 @admin.register(Application)
 class ApplicationAdmin(admin.ModelAdmin):
-    list_display = ("posting", "status", "date_applied", "avg_comp", "lowest_comp", "ats_score", "date_updated")
-    list_filter = ("status",)
+    list_display = ("posting", "status", "date_applied", "resume", "optimized", "avg_comp", "lowest_comp", "ats_score", "date_updated")
+    list_editable = ("resume", "optimized")
+    list_filter = ("status", "optimized", "resume")
     search_fields = ("posting__title", "posting__company__name")
     autocomplete_fields = ("posting",)

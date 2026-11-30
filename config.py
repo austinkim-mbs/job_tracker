@@ -19,6 +19,8 @@ ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 
 # Classifier backend — "claude" or "ollama"
 CLASSIFIER_BACKEND = os.environ.get("CLASSIFIER_BACKEND", "claude")
+# Claude model for email classification (pick by eval_email_classifier results)
+CLASSIFIER_MODEL = os.environ.get("CLASSIFIER_MODEL", "claude-opus-5-5")
 
 # Ollama settings (used when CLASSIFIER_BACKEND="ollama")
 OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
@@ -39,7 +41,7 @@ GMAIL_QUERY = (
 
 # State machine
 GHOSTING_THRESHOLD_DAYS = 21
-TERMINAL_STATUSES = {"Accepted", "Rejected", "Ghosted"}
+TERMINAL_STATUSES = {"Accepted", "Rejected", "Ghosted", "Withdrawn"}  # Withdrawn: candidate dropped out (e.g. skipped an OA)
 
 # Known ATS sender domains
 ATS_PLATFORMS = {

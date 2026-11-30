@@ -10,16 +10,20 @@ messages.
 Run directly: python poll_applications.py            (loop forever)
               python poll_applications.py --once      (single poll, then exit)
               python poll_applications.py --rps 3      (Gmail API calls/sec cap)
+              python poll_applications.py --dry-run --query "subject:interview" --max 100
+                  (classify only, write nothing; harvest golden-set candidates)
 """
 
 import argparse
+import json
 import logging
+import os
 import time
 from datetime import datetime
 
 from googleapiclient.discovery import build
 
-from config import GHOSTING_THRESHOLD_DAYS, GMAIL_QUERY, POLL_INTERVAL_SECONDS
+from config import BASE_DIR, GHOSTING_THRESHOLD_DAYS, GMAIL_QUERY, POLL_INTERVAL_SECONDS
 from database import Database
 from email_classifier import EmailClassifier
 from gmail_poller import GmailPoller, get_google_credentials
@@ -28,6 +32,12 @@ from state_machine import StateMachine
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 log = logging.getLogger(__name__)
+
+# Emails below the classifier's confidence gate, one JSON object per line,
+# for a person to resolve.
+NEEDS_REVIEW_PATH = os.path.join(BASE_DIR, "logs", "needs_review.jsonl")
+# --dry-run output: full email bodies from the real inbox, as golden-set candidates.
+DRY_RUN_PATH = os.path.join(BASE_DIR, "logs", "dry_run_candidates.jsonl")
 
 
 class RateLimiter:
@@ -54,12 +64,13 @@ class RateLimitedGmailPoller(GmailPoller):
         creds = get_google_credentials()
         self.service = build("gmail", "v1", credentials=creds)
 
-    def fetch_new_emails(self, db: Database) -> list[dict]:
+    def fetch_new_emails(self, db: Database, query: str = GMAIL_QUERY, max_results: int = 50,
+                         include_processed: bool = False) -> list[dict]:
         self.limiter.wait()
         results = (
             self.service.users()
             .messages()
-            .list(userId="me", q=GMAIL_QUERY, maxResults=50)
+            .list(userId="me", q=query, maxResults=max_results)
             .execute()
         )
 
@@ -67,7 +78,7 @@ class RateLimitedGmailPoller(GmailPoller):
         new_emails = []
 
         for msg_ref in messages:
-            if db.is_email_processed(msg_ref["id"]):
+            if not include_processed and db.is_email_processed(msg_ref["id"]):
                 continue
 
             self.limiter.wait()
@@ -96,8 +107,23 @@ def process_email(email: dict, db: Database, classifier: EmailClassifier,
         return
 
     if not parsed:
-        log.info("  -> not job-related or low confidence, skipping")
+        log.info("  -> irrelevant (not about an application), skipping")
         db.mark_email_processed(email["id"], email["thread_id"], -1)
+        return
+
+    if parsed.get("needs_review"):
+        # Below the confidence gate: leave every application's status alone and
+        # queue the email for a person. -2 = processed, awaiting review.
+        log.info(f"  -> NEEDS_REVIEW ({parsed.get('event_type')}, confidence {parsed.get('confidence', 0):.2f})")
+        with open(NEEDS_REVIEW_PATH, "a", encoding="utf-8") as f:
+            f.write(json.dumps({
+                "email_id": email["id"], "thread_id": email["thread_id"], "date": email["date"],
+                "sender": email["sender"], "subject": email["subject"],
+                "event_type": parsed.get("event_type"), "confidence": parsed.get("confidence"),
+                "company": parsed.get("company"), "job_title": parsed.get("job_title"),
+                "reasoning": parsed.get("reasoning"), "queued_at": datetime.utcnow().isoformat(),
+            }) + "\n")
+        db.mark_email_processed(email["id"], email["thread_id"], -2)
         return
 
     company = parsed.get("company") or "Unknown"
@@ -150,15 +176,52 @@ def check_ghosting(db: Database):
 
 
 def poll_once(poller: RateLimitedGmailPoller, db: Database, classifier: EmailClassifier,
-              scorer: ResumeScorer, state_machine: StateMachine):
-    log.info("Polling Gmail...")
-    emails = poller.fetch_new_emails(db)
-    log.info(f"Found {len(emails)} new email(s) to process.")
+              scorer: ResumeScorer | None, state_machine: StateMachine, dry_run: bool = False,
+              query: str = GMAIL_QUERY, max_results: int = 50):
+    log.info(f"Polling Gmail{' (DRY RUN -- nothing will be written to the DB)' if dry_run else ''}...")
+    # A dry run also returns already-processed emails: they're the real
+    # interview/outreach/rejection history that's most useful for a golden set.
+    emails = poller.fetch_new_emails(db, query=query, max_results=max_results, include_processed=dry_run)
+    log.info(f"Found {len(emails)} email(s) to {'classify' if dry_run else 'process'}.")
+
+    if dry_run:
+        harvest_candidates(emails, classifier)
+        return
 
     for email in emails:
         process_email(email, db, classifier, scorer, state_machine)
 
     check_ghosting(db)
+
+
+def harvest_candidates(emails: list[dict], classifier: EmailClassifier):
+    """Dry-run path: classify only, touch nothing, and append each email in
+    golden_emails.json item shape so it can be checked and copied over.
+    expected_event_type is pre-filled from the model and MUST be confirmed by
+    a person before it goes into the golden set."""
+    written = 0
+    with open(DRY_RUN_PATH, "a", encoding="utf-8") as f:
+        for email in emails:
+            try:
+                result = classifier.classify_raw(email)
+            except Exception:
+                log.exception(f"  -> classifier call failed for {email['subject'][:60]!r}, skipping")
+                continue
+            log.info(f"  -> {result['event_type']:21} conf={result['confidence']:.2f}"
+                     f"{' NEEDS_REVIEW' if result['needs_review'] else ''}  {email['subject'][:70]!r}")
+            f.write(json.dumps({
+                "id": f"gmail-{email['id']}",
+                "source": "gmail (dry run)",
+                "sender": email["sender"], "subject": email["subject"], "date": email["date"], "body": email["body"],
+                "expected_event_type": result["event_type"],
+                "expected_needs_review": False,
+                "note": "",
+                "label_confirmed": False,
+                "model_prediction": {k: result.get(k) for k in ("event_type", "confidence", "needs_review", "reasoning")},
+                "model": classifier.model,
+            }, ensure_ascii=False) + "\n")
+            written += 1
+    log.info(f"Wrote {written} candidate(s) to {DRY_RUN_PATH} -- confirm each label before adding it to golden_emails.json.")
 
 
 def main():
@@ -167,15 +230,27 @@ def main():
     parser.add_argument("--rps", type=float, default=5.0, help="max Gmail API requests/sec (default: 5.0)")
     parser.add_argument("--interval", type=int, default=POLL_INTERVAL_SECONDS,
                          help=f"seconds between poll cycles when looping (default: {POLL_INTERVAL_SECONDS})")
+    parser.add_argument("--dry-run", action="store_true",
+                         help="classify only: write nothing to the DB, include already-processed emails, and save "
+                              "candidates for golden_emails.json to logs/dry_run_candidates.jsonl (implies --once)")
+    parser.add_argument("--query", default=GMAIL_QUERY,
+                         help="Gmail search query (default: config.GMAIL_QUERY), e.g. 'subject:interview newer_than:1y'")
+    parser.add_argument("--max", type=int, default=50, help="max emails to fetch per poll (Gmail caps this at 500)")
+    parser.add_argument("--model", default=None, help="classifier model (default: config.CLASSIFIER_MODEL)")
     args = parser.parse_args()
 
     limiter = RateLimiter(requests_per_second=args.rps)
     db = Database()
     poller = RateLimitedGmailPoller(limiter)
-    classifier = EmailClassifier()
-    scorer = ResumeScorer()
+    classifier = EmailClassifier(model=args.model)
     state_machine = StateMachine()
 
+    if args.dry_run:
+        poll_once(poller, db, classifier, None, state_machine, dry_run=True,
+                  query=args.query, max_results=min(args.max, 500))
+        return
+
+    scorer = ResumeScorer()
     if args.once:
         poll_once(poller, db, classifier, scorer, state_machine)
         return
