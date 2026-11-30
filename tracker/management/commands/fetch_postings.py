@@ -610,7 +610,7 @@ def fetch_gem(session, slug):
     if not postings:
         return []
 
-    limiter = RateLimiter(3.0)
+    limiter = RateLimiter(5.0)
     out = []
     for p in postings:
         ext_id = p["extId"]
@@ -812,7 +812,7 @@ PLATFORM_RPS = {
     "lever": 10.0,
     "smartrecruiters": 3.0,
     "workable": 3.0,
-    "gem": 2.0,
+    "gem": 4.0,
     "breezy": 3.0,
     "rippling": 2.0,
 }

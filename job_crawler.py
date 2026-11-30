@@ -11,7 +11,7 @@ so repeat runs only fetch what's new since last time instead of re-scanning
 the whole index.
 
 Run directly: python job_crawler.py
-              python job_crawler.py --rps 2
+              python job_crawler.py --rps 0.5
               python job_crawler.py --target ashby
 """
 
@@ -20,6 +20,7 @@ import json
 import logging
 import os
 import re
+import threading
 import time
 import urllib.parse
 from dataclasses import dataclass
@@ -36,17 +37,26 @@ STATE_PATH = os.path.join(BASE_DIR, "crawler_state.json")
 
 
 class RateLimiter:
-    """Enforces a minimum interval between successive requests."""
+    """Enforces a minimum interval between successive requests.
+
+    Thread-safe: each wait() reserves the next free time slot under a lock,
+    then sleeps outside it, so N worker threads sharing one limiter still
+    start at most `requests_per_second` calls per second in aggregate.
+    Single-threaded behavior is unchanged."""
 
     def __init__(self, requests_per_second: float = 1.0):
         self.min_interval = 1.0 / requests_per_second
-        self._last_call = 0.0
+        self._next_slot = 0.0
+        self._lock = threading.Lock()
 
     def wait(self):
-        remaining = self.min_interval - (time.monotonic() - self._last_call)
-        if remaining > 0:
-            time.sleep(remaining)
-        self._last_call = time.monotonic()
+        with self._lock:
+            now = time.monotonic()
+            slot = max(now, self._next_slot)
+            self._next_slot = slot + self.min_interval
+        delay = slot - now
+        if delay > 0:
+            time.sleep(delay)
 
 
 @dataclass(frozen=True)
@@ -118,7 +128,7 @@ TARGETS = [
 class WaybackCDXClient:
     """Minimal, rate-limited, paginated client for the CDX Server API."""
 
-    def __init__(self, requests_per_second: float = 1.0, max_retries: int = 5):
+    def __init__(self, requests_per_second: float = 1/3, max_retries: int = 6):
         self.limiter = RateLimiter(requests_per_second)
         self.max_retries = max_retries
         self.session = requests.Session()
@@ -157,7 +167,10 @@ class WaybackCDXClient:
         return int(rows[1][0])
 
     def _get_json(self, params: dict) -> list:
-        backoff = 1.0
+        # 2026-11-09: was 1.0s start (15s total over 5 tries) -- far too short to
+        # ride out archive.org's 503s, which killed the crawl 4 Saturdays running.
+        # 10s doubling over 6 tries = ~5 min of patience per request.
+        backoff = 10.0
         for attempt in range(self.max_retries):
             self.limiter.wait()
             try:
@@ -200,7 +213,7 @@ def save_target_state(target_name: str, target_state: dict):
     save_state(state)
 
 
-def run(requests_per_second: float = 1.0, only_target: str | None = None):
+def run(requests_per_second: float = 1/3, only_target: str | None = None):
     client = WaybackCDXClient(requests_per_second=requests_per_second)
     state = load_state()
 
@@ -243,7 +256,7 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--rps", type=float, default=1.0, help="max requests per second against the CDX server (default: 1.0)")
+    parser.add_argument("--rps", type=float, default=1/3, help="max requests per second against the CDX server (default: 1/3, i.e. one request every 3s -- lowered from 1.0 on 2026-11-09 after repeated 503s)")
     parser.add_argument("--target", choices=[t.name for t in TARGETS], default=None, help="run a single target instead of all")
     args = parser.parse_args()
 
