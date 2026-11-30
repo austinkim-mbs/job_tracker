@@ -25,7 +25,7 @@ the pipeline below. Run these from Claude Code inside this directory:
   and bespoke career sites aren't supported.
 - **`/pull-new-jobs`** — refreshes postings for companies already on the
   preferred-company watchlist and re-scores them against the resume. Doesn't
-  discover new companies; run `/onboard-companies` first for that.
+  discover new companies; run `/onboard-companies` first for that. This scorer is based off of keyword matches and doesn't use AI, it is not a good source of truth ATM.
 - **`/score-job`** — scores one job description (pasted text or a posting
   URL) against the resume, using the same ATS + recruiter-fit rubric
   (`interview_funnel/prompts/prep/ats_score_prompt.md`) applied directly by
