@@ -123,7 +123,7 @@ class Command(BaseCommand):
 
         name = options["name"] or derive_name(slug)
         company, created = Company.objects.get_or_create(
-            ats_platform=platform, slug=slug, defaults={"name": name},
+            ats_platform=platform, slug__iexact=slug, defaults={"slug": slug, "name": name},
         )
         if not created and options["name"] and company.name != name:
             company.name = name

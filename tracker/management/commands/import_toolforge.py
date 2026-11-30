@@ -121,7 +121,7 @@ class Command(BaseCommand):
                     hit = True
                     known_slugs.add((platform, slug))
                     company, _ = Company.objects.get_or_create(
-                        ats_platform=platform, slug=slug, defaults={"name": tool.get("name", "")},
+                        ats_platform=platform, slug__iexact=slug, defaults={"slug": slug, "name": tool.get("name", "")},
                     )
                     found += 1
 

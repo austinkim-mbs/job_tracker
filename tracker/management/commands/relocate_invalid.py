@@ -53,13 +53,13 @@ class Command(BaseCommand):
         total = invalid.count() if options["limit"] is None else len(invalid)
         self.stdout.write(f"Probing {total} invalid {source_platform} slugs against {', '.join(targets)}...")
 
-        known = {(c.ats_platform, c.slug) for c in Company.objects.all().only("ats_platform", "slug")}
+        known = {(c.ats_platform, c.slug.lower()) for c in Company.objects.all().only("ats_platform", "slug")}
 
         checked = relocated = postings_total = 0
         for company in invalid:
             checked += 1
             for platform, fetch in targets.items():
-                if (platform, company.slug) in known:
+                if (platform, company.slug.lower()) in known:
                     continue
                 limiters[platform].wait()
                 try:
@@ -70,9 +70,9 @@ class Command(BaseCommand):
                     continue
 
                 new_company, _ = Company.objects.get_or_create(
-                    ats_platform=platform, slug=company.slug, defaults={"name": company.name},
+                    ats_platform=platform, slug__iexact=company.slug, defaults={"slug": company.slug, "name": company.name},
                 )
-                known.add((platform, company.slug))
+                known.add((platform, company.slug.lower()))
                 relocated += 1
                 self.stdout.write(f"  {company.slug!r}: {source_platform} (dead) -> {platform} ({len(postings)} posting(s))")
 

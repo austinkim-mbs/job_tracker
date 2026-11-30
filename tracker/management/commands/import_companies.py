@@ -49,8 +49,8 @@ class Command(BaseCommand):
                     continue
                 _, was_created = Company.objects.get_or_create(
                     ats_platform=platform,
-                    slug=slug,
-                    defaults={"name": derive_name(slug)},
+                    slug__iexact=slug,  # slugs aren't case-significant -- see dedupe_postings
+                    defaults={"slug": slug, "name": derive_name(slug)},
                 )
                 if was_created:
                     created += 1

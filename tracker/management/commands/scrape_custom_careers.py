@@ -316,7 +316,7 @@ class Command(BaseCommand):
                         else:
                             platform_used = ats_platform
                             company, _ = Company.objects.get_or_create(
-                                ats_platform=ats_platform, slug=ats_slug, defaults={"name": name},
+                                ats_platform=ats_platform, slug__iexact=ats_slug, defaults={"slug": ats_slug, "name": name},
                             )
                             for p in ats_postings:
                                 if not p["url"] or not p["title"]:
@@ -335,7 +335,7 @@ class Command(BaseCommand):
                         platform_used = "custom"
                         job_links = extract_job_links(page_data["links"])
                         company, _ = Company.objects.get_or_create(
-                            ats_platform="custom", slug=domain, defaults={"name": name},
+                            ats_platform="custom", slug__iexact=domain, defaults={"slug": domain, "name": name},
                         )
                         for p in job_links:
                             location = p.get("location", "")
