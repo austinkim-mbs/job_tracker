@@ -31,7 +31,12 @@ from django.core.management.base import BaseCommand, CommandError
 from comp_parser import parse_comp_range
 from job_crawler import RateLimiter
 from slug_filters import is_garbage_slug
-from tracker.management.commands.fetch_postings import FETCHERS, PLATFORM_RPS, USER_AGENT, upsert_with_retry
+from tracker.management.commands.fetch_postings import (
+    FETCHERS,
+    PLATFORM_RPS,
+    USER_AGENT,
+    upsert_with_retry,
+)
 from tracker.management.commands.import_companies import derive_name
 from tracker.management.commands.import_toolforge import domain_to_slug
 from tracker.models import Company
@@ -48,7 +53,10 @@ DIRECT_BOARD_PATTERNS = [
     # (see job_crawler.py's "greenhouse-jobboards" target) -- boards.greenhouse.io
     # above still exists for older links, but most current applyUrls use this one.
     ("greenhouse", re.compile(r"job-boards\.greenhouse\.io/([^/?#]+)", re.IGNORECASE)),
-    ("smartrecruiters", re.compile(r"jobs\.smartrecruiters\.com/([^/?#]+)", re.IGNORECASE)),
+    (
+        "smartrecruiters",
+        re.compile(r"jobs\.smartrecruiters\.com/([^/?#]+)", re.IGNORECASE),
+    ),
     ("workable", re.compile(r"apply\.workable\.com/([^/?#]+)", re.IGNORECASE)),
     ("gem", re.compile(r"jobs\.gem\.com/([^/?#]+)", re.IGNORECASE)),
     # Breezy's slug is a subdomain, not a path segment -- captured from the host.
@@ -78,9 +86,20 @@ class Command(BaseCommand):
     help = "Onboard a single company from a URL: detect its ATS board, create the Company row, and pull its current postings."
 
     def add_arguments(self, parser):
-        parser.add_argument("url", help="Company website, careers page, or direct ATS board URL")
-        parser.add_argument("--name", default=None, help="Display name to use (default: derived from the slug)")
-        parser.add_argument("--rps", type=float, default=None, help="override the per-platform rate limit while probing")
+        parser.add_argument(
+            "url", help="Company website, careers page, or direct ATS board URL"
+        )
+        parser.add_argument(
+            "--name",
+            default=None,
+            help="Display name to use (default: derived from the slug)",
+        )
+        parser.add_argument(
+            "--rps",
+            type=float,
+            default=None,
+            help="override the per-platform rate limit while probing",
+        )
 
     def handle(self, *args, **options):
         url = normalize_url(options["url"])
@@ -90,16 +109,24 @@ class Command(BaseCommand):
         direct = parse_direct_board_url(url)
         if direct:
             platform, slug = direct
-            self.stdout.write(f"Recognized direct {platform} board link -- slug={slug!r}")
+            self.stdout.write(
+                f"Recognized direct {platform} board link -- slug={slug!r}"
+            )
             postings = self._fetch(session, platform, slug)
             if postings is None:
-                raise CommandError(f"{platform}/{slug} doesn't look like a real board (API rejected it)")
+                raise CommandError(
+                    f"{platform}/{slug} doesn't look like a real board (API rejected it)"
+                )
         else:
             domain = urllib.parse.urlsplit(url).netloc
             slug = domain_to_slug(domain)
             if not slug or is_garbage_slug(slug):
-                raise CommandError(f"Couldn't derive a usable slug from {url!r} -- pass the ATS board URL directly instead")
-            self.stdout.write(f"No direct ATS link recognized -- guessing slug={slug!r} from domain={domain!r}, probing...")
+                raise CommandError(
+                    f"Couldn't derive a usable slug from {url!r} -- pass the ATS board URL directly instead"
+                )
+            self.stdout.write(
+                f"No direct ATS link recognized -- guessing slug={slug!r} from domain={domain!r}, probing..."
+            )
             platform = postings = None
             for candidate_platform, fetch in FETCHERS.items():
                 rps = options["rps"] or PLATFORM_RPS[candidate_platform]
@@ -107,11 +134,15 @@ class Command(BaseCommand):
                 try:
                     result = fetch(session, slug)
                 except requests.RequestException as e:
-                    self.stdout.write(f"  [{candidate_platform}] request failed ({e}), skipping")
+                    self.stdout.write(
+                        f"  [{candidate_platform}] request failed ({e}), skipping"
+                    )
                     continue
                 if result is not None:
                     platform, postings = candidate_platform, result
-                    self.stdout.write(f"  [{candidate_platform}] match -- {len(result)} posting(s)")
+                    self.stdout.write(
+                        f"  [{candidate_platform}] match -- {len(result)} posting(s)"
+                    )
                     break
                 self.stdout.write(f"  [{candidate_platform}] no board at that slug")
 
@@ -123,7 +154,9 @@ class Command(BaseCommand):
 
         name = options["name"] or derive_name(slug)
         company, created = Company.objects.get_or_create(
-            ats_platform=platform, slug__iexact=slug, defaults={"slug": slug, "name": name},
+            ats_platform=platform,
+            slug__iexact=slug,
+            defaults={"slug": slug, "name": name},
         )
         if not created and options["name"] and company.name != name:
             company.name = name
@@ -136,14 +169,22 @@ class Command(BaseCommand):
                 continue
             avg_comp, lowest_comp = parse_comp_range(p["description"])
             upsert_with_retry(
-                company=company, title=p["title"], url=p["url"], location=p["location"],
-                description=p["description"], avg_comp=avg_comp, lowest_comp=lowest_comp,
-                posted_at=p.get("posted_at"), workplace_type=p.get("workplace_type", ""),
+                company=company,
+                title=p["title"],
+                url=p["url"],
+                location=p["location"],
+                description=p["description"],
+                avg_comp=avg_comp,
+                lowest_comp=lowest_comp,
+                posted_at=p.get("posted_at"),
+                workplace_type=p.get("workplace_type", ""),
                 locations=p.get("locations"),
             )
             upserted += 1
 
-        self.stdout.write(f"Done: {company.name} [{platform}/{slug}] -- {upserted} posting(s) upserted")
+        self.stdout.write(
+            f"Done: {company.name} [{platform}/{slug}] -- {upserted} posting(s) upserted"
+        )
 
     def _fetch(self, session, platform, slug):
         RateLimiter(PLATFORM_RPS[platform]).wait()

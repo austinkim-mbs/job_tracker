@@ -27,7 +27,8 @@ from dataclasses import dataclass
 
 import requests
 
-from config import BASE_DIR, CRAWLER_USER_AGENT as USER_AGENT
+from config import BASE_DIR
+from config import CRAWLER_USER_AGENT as USER_AGENT
 from slug_filters import is_garbage_slug
 
 log = logging.getLogger(__name__)
@@ -128,7 +129,7 @@ TARGETS = [
 class WaybackCDXClient:
     """Minimal, rate-limited, paginated client for the CDX Server API."""
 
-    def __init__(self, requests_per_second: float = 1/3, max_retries: int = 6):
+    def __init__(self, requests_per_second: float = 1 / 3, max_retries: int = 6):
         self.limiter = RateLimiter(requests_per_second)
         self.max_retries = max_retries
         self.session = requests.Session()
@@ -156,12 +157,14 @@ class WaybackCDXClient:
                 yield dict(zip(header, row))
 
     def _numpages(self, target: Target) -> int:
-        rows = self._get_json({
-            "url": target.url_pattern,
-            "matchType": target.match_type,
-            "output": "json",
-            "showNumPages": "true",
-        })
+        rows = self._get_json(
+            {
+                "url": target.url_pattern,
+                "matchType": target.match_type,
+                "output": "json",
+                "showNumPages": "true",
+            }
+        )
         if len(rows) < 2:
             return 0
         return int(rows[1][0])
@@ -213,14 +216,16 @@ def save_target_state(target_name: str, target_state: dict):
     save_state(state)
 
 
-def run(requests_per_second: float = 1/3, only_target: str | None = None):
+def run(requests_per_second: float = 1 / 3, only_target: str | None = None):
     client = WaybackCDXClient(requests_per_second=requests_per_second)
     state = load_state()
 
     targets = [t for t in TARGETS if only_target in (None, t.name)]
     for target in targets:
         slug_pattern = re.compile(target.slug_regex, re.IGNORECASE)
-        target_state = state.setdefault(target.name, {"slugs": [], "last_timestamp": None})
+        target_state = state.setdefault(
+            target.name, {"slugs": [], "last_timestamp": None}
+        )
         known_slugs = set(target_state["slugs"])
         since = target_state["last_timestamp"]
         newest_timestamp = since
@@ -243,21 +248,39 @@ def run(requests_per_second: float = 1/3, only_target: str | None = None):
         if new_slugs:
             preview = sorted(new_slugs)[:20]
             suffix = "..." if len(new_slugs) > 20 else ""
-            log.info(f"[{target.name}] +{len(new_slugs)} new companies: {preview}{suffix}")
+            log.info(
+                f"[{target.name}] +{len(new_slugs)} new companies: {preview}{suffix}"
+            )
         else:
             log.info(f"[{target.name}] no new companies")
 
         target_state["slugs"] = sorted(known_slugs | new_slugs)
         target_state["last_timestamp"] = newest_timestamp
-        save_target_state(target.name, target_state)  # persist after each target so a crash mid-run doesn't lose progress
+        save_target_state(
+            target.name, target_state
+        )  # persist after each target so a crash mid-run doesn't lose progress
 
 
 def main():
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+    )
 
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--rps", type=float, default=1/3, help="max requests per second against the CDX server (default: 1/3, i.e. one request every 3s -- lowered from 1.0 on 2026-11-09 after repeated 503s)")
-    parser.add_argument("--target", choices=[t.name for t in TARGETS], default=None, help="run a single target instead of all")
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument(
+        "--rps",
+        type=float,
+        default=1 / 3,
+        help="max requests per second against the CDX server (default: 1/3, i.e. one request every 3s -- lowered from 1.0 on 2026-11-09 after repeated 503s)",
+    )
+    parser.add_argument(
+        "--target",
+        choices=[t.name for t in TARGETS],
+        default=None,
+        help="run a single target instead of all",
+    )
     args = parser.parse_args()
 
     run(requests_per_second=args.rps, only_target=args.target)

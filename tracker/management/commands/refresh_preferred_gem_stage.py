@@ -35,7 +35,9 @@ from django.core.management.base import BaseCommand
 from tracker.management.commands.ingest_postings import ingest_files
 from tracker.models import Company, Posting
 
-MARKER_PATH = os.path.join(settings.BASE_DIR, "tmp", "refresh_staged_nongem_done.marker")
+MARKER_PATH = os.path.join(
+    settings.BASE_DIR, "tmp", "refresh_staged_nongem_done.marker"
+)
 POLL_SECONDS = 5
 
 
@@ -44,7 +46,10 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument(
-            "--tier", type=int, choices=[1, 2, 3], default=None,
+            "--tier",
+            type=int,
+            choices=[1, 2, 3],
+            default=None,
             help="only refresh this preference tier instead of the whole watchlist",
         )
 
@@ -57,11 +62,15 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         companies = Company.objects.filter(
-            preference_rank__isnull=False, is_invalid=False, ats_platform="gem",
+            preference_rank__isnull=False,
+            is_invalid=False,
+            ats_platform="gem",
         )
         if options["tier"] is not None:
             companies = companies.filter(preference_rank=options["tier"])
-        ids = list(companies.order_by("preference_rank", "slug").values_list("id", flat=True))
+        ids = list(
+            companies.order_by("preference_rank", "slug").values_list("id", flat=True)
+        )
 
         if not ids:
             self.stdout.write("no ranked gem companies to refresh")
@@ -75,22 +84,37 @@ class Command(BaseCommand):
                 f.write("\n".join(str(i) for i in ids))
             dump_path = os.path.join(tmpdir, "dump_gem.jsonl")
 
-            self.stdout.write(f"[1/4] fetching gem ({len(ids)} watchlist companies, baseline {before} postings)...")
-            proc = subprocess.run([
-                sys.executable, "manage.py", "dump_postings",
-                "--platform", "gem", "--company-ids-file", ids_path, "--out", dump_path,
-            ])
+            self.stdout.write(
+                f"[1/4] fetching gem ({len(ids)} watchlist companies, baseline {before} postings)..."
+            )
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    "manage.py",
+                    "dump_postings",
+                    "--platform",
+                    "gem",
+                    "--company-ids-file",
+                    ids_path,
+                    "--out",
+                    dump_path,
+                ]
+            )
             if proc.returncode != 0:
                 self.stderr.write("gem dump subprocess failed -- aborting")
                 return
 
-            self.stdout.write("[2/4] gem dump done -- waiting for the non-gem stage's ingest to finish...")
+            self.stdout.write(
+                "[2/4] gem dump done -- waiting for the non-gem stage's ingest to finish..."
+            )
             waited = 0
             while not os.path.exists(MARKER_PATH):
                 time.sleep(POLL_SECONDS)
                 waited += POLL_SECONDS
                 if waited % 60 == 0:
-                    self.stdout.write(f"  ...still waiting on non-gem stage ({waited}s so far)")
+                    self.stdout.write(
+                        f"  ...still waiting on non-gem stage ({waited}s so far)"
+                    )
 
             self.stdout.write("[3/4] ingesting gem (single writer, now clear)...")
             ingest_files([dump_path], stdout=self.stdout)
@@ -100,4 +124,6 @@ class Command(BaseCommand):
         self._regen_dashboard()
 
         after = self._gem_count()
-        self.stdout.write(f"done -- gem: {before} -> {after} ({after - before:+d} net new postings)")
+        self.stdout.write(
+            f"done -- gem: {before} -> {after} ({after - before:+d} net new postings)"
+        )

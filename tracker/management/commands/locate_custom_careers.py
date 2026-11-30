@@ -29,7 +29,11 @@ from django.core.management.base import BaseCommand
 
 from config import CRAWLER_USER_AGENT as USER_AGENT
 from job_crawler import RateLimiter
-from tracker.management.commands.import_toolforge import domain_to_slug, load_tools, name_to_slug
+from tracker.management.commands.import_toolforge import (
+    domain_to_slug,
+    load_tools,
+    name_to_slug,
+)
 from tracker.models import Company
 
 CDX_ENDPOINT = "https://web.archive.org/cdx/search/cdx"
@@ -97,9 +101,21 @@ class Command(BaseCommand):
     help = "For ToolForge companies with no known ATS board, look up their own domain in Wayback CDX for a careers/jobs page URL."
 
     def add_arguments(self, parser):
-        parser.add_argument("--limit", type=int, default=None, help="only check the first N unmatched companies")
-        parser.add_argument("--rps", type=float, default=1.5, help="CDX request rate (default: 1.5/s)")
-        parser.add_argument("--timeout", type=float, default=10, help="per-request timeout in seconds (default: 10)")
+        parser.add_argument(
+            "--limit",
+            type=int,
+            default=None,
+            help="only check the first N unmatched companies",
+        )
+        parser.add_argument(
+            "--rps", type=float, default=1.5, help="CDX request rate (default: 1.5/s)"
+        )
+        parser.add_argument(
+            "--timeout",
+            type=float,
+            default=10,
+            help="per-request timeout in seconds (default: 10)",
+        )
         parser.add_argument("--out", default="unmatched_companies_careers.csv")
 
     def handle(self, *args, **options):
@@ -114,12 +130,17 @@ class Command(BaseCommand):
 
         unmatched = []
         for tool in tools:
-            candidates = {domain_to_slug(tool.get("domain", "")), name_to_slug(tool.get("name", ""))}
+            candidates = {
+                domain_to_slug(tool.get("domain", "")),
+                name_to_slug(tool.get("name", "")),
+            }
             candidates.discard(None)
             if not candidates & known_slugs:
                 unmatched.append(tool)
 
-        self.stdout.write(f"{len(unmatched)} of {len(tools)} ToolForge companies have no known ATS board")
+        self.stdout.write(
+            f"{len(unmatched)} of {len(tools)} ToolForge companies have no known ATS board"
+        )
         if options["limit"]:
             unmatched = unmatched[: options["limit"]]
 
@@ -134,8 +155,14 @@ class Command(BaseCommand):
         if os.path.exists(out_path):
             with open(out_path, newline="", encoding="utf-8") as f:
                 for row in csv.DictReader(f):
-                    already_done[row["domain"]] = row["careers_url"] if row["status"] == "custom_career_page_found" else ""
-            self.stdout.write(f"Resuming: {len(already_done)} domains already checked in {out_path}")
+                    already_done[row["domain"]] = (
+                        row["careers_url"]
+                        if row["status"] == "custom_career_page_found"
+                        else ""
+                    )
+            self.stdout.write(
+                f"Resuming: {len(already_done)} domains already checked in {out_path}"
+            )
 
         remaining = [d for d in domains if d not in already_done]
         self.stdout.write(
@@ -171,19 +198,23 @@ class Command(BaseCommand):
                 found += 1
 
             for tool in tools_by_domain.get(domain, []):
-                writer.writerow({
-                    "name": tool.get("name", ""),
-                    "domain": domain,
-                    "tool_url": tool.get("url", ""),
-                    "status": status,
-                    "careers_url": url or "",
-                })
+                writer.writerow(
+                    {
+                        "name": tool.get("name", ""),
+                        "domain": domain,
+                        "tool_url": tool.get("url", ""),
+                        "status": status,
+                        "careers_url": url or "",
+                    }
+                )
             out_file.flush()
 
             if checked % 20 == 0:
                 elapsed = time.monotonic() - start
                 rate = checked / elapsed if elapsed else 0
-                eta_min = (len(remaining) - checked) / rate / 60 if rate else float("inf")
+                eta_min = (
+                    (len(remaining) - checked) / rate / 60 if rate else float("inf")
+                )
                 self.stdout.write(
                     f"{checked}/{len(remaining)} domains checked, {found} custom careers pages found so far "
                     f"({rate:.2f}/s, ~{eta_min:.0f} min remaining)"

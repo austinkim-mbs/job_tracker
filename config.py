@@ -1,4 +1,5 @@
 import os
+
 from dotenv import load_dotenv
 
 # Load .env from the job_tracker directory
@@ -28,7 +29,9 @@ OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5:7b")
 
 # Sent with every crawler request. Public APIs (Wayback CDX, ATS boards) ask
 # automated clients to include contact info -- put yours in .env, not here.
-CRAWLER_USER_AGENT = os.environ.get("CRAWLER_USER_AGENT", "job-tracker-crawler/0.1 (personal job search)")
+CRAWLER_USER_AGENT = os.environ.get(
+    "CRAWLER_USER_AGENT", "job-tracker-crawler/0.1 (personal job search)"
+)
 
 # Polling
 POLL_INTERVAL_SECONDS = 300  # every 5 minutes
@@ -36,12 +39,17 @@ POLL_INTERVAL_SECONDS = 300  # every 5 minutes
 # Gmail search query — catches Ashby, Greenhouse, and general job emails
 GMAIL_QUERY = (
     'subject:("application" OR "interview" OR "offer" OR "position" OR "role") '
-    'newer_than:1d'
+    "newer_than:1d"
 )
 
 # State machine
 GHOSTING_THRESHOLD_DAYS = 21
-TERMINAL_STATUSES = {"Accepted", "Rejected", "Ghosted", "Withdrawn"}  # Withdrawn: candidate dropped out (e.g. skipped an OA)
+TERMINAL_STATUSES = {
+    "Accepted",
+    "Rejected",
+    "Ghosted",
+    "Withdrawn",
+}  # Withdrawn: candidate dropped out (e.g. skipped an OA)
 
 # Known ATS sender domains
 ATS_PLATFORMS = {

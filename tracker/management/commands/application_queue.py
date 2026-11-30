@@ -33,13 +33,24 @@ from django.core.management.base import BaseCommand
 from django.db.models import Count
 from django.utils import timezone
 
-from score_bay_area_postings import DISQUALIFY_RE, build_swe_title_q, is_hardware_flavored_role
+from score_bay_area_postings import (
+    DISQUALIFY_RE,
+    build_swe_title_q,
+    is_hardware_flavored_role,
+)
 from tracker.location_utils import (
-    EUROPE_CITY_RE, EUROPE_COUNTRY_RE, EUROPE_REGION_WORD_RE, OTHER_RE, US_STATES, classify_location,
+    EUROPE_CITY_RE,
+    EUROPE_COUNTRY_RE,
+    EUROPE_REGION_WORD_RE,
+    OTHER_RE,
+    US_STATES,
+    classify_location,
 )
 from tracker.models import Application, Posting
 
-OUT_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "application_queue.csv")
+OUT_PATH = os.path.join(
+    os.path.dirname(__file__), "..", "..", "..", "..", "application_queue.csv"
+)
 
 TIER1_STATES = {"CA", "NY"}
 
@@ -50,7 +61,9 @@ OVER_LEVELED_RE = re.compile(
 
 # Region words that make a "Remote" posting non-US. "North America"/"Americas"
 # deliberately not here -- those include the US.
-NON_US_REMOTE_RE = re.compile(r"\b(emea|apac|latam|latin america|central america|asia)\b", re.IGNORECASE)
+NON_US_REMOTE_RE = re.compile(
+    r"\b(emea|apac|latam|latin america|central america|asia)\b", re.IGNORECASE
+)
 
 
 def norm_state(state: str) -> str:
@@ -60,8 +73,11 @@ def norm_state(state: str) -> str:
 
 def remote_is_non_us(raw: str) -> bool:
     return bool(
-        NON_US_REMOTE_RE.search(raw) or OTHER_RE.search(raw) or EUROPE_COUNTRY_RE.search(raw)
-        or EUROPE_REGION_WORD_RE.search(raw) or EUROPE_CITY_RE.search(raw)
+        NON_US_REMOTE_RE.search(raw)
+        or OTHER_RE.search(raw)
+        or EUROPE_COUNTRY_RE.search(raw)
+        or EUROPE_REGION_WORD_RE.search(raw)
+        or EUROPE_CITY_RE.search(raw)
     )
 
 
@@ -100,16 +116,25 @@ class Command(BaseCommand):
     help = "Export a pass/fail-filtered queue of new SWE postings to apply to (no fit score)."
 
     def add_arguments(self, parser):
-        parser.add_argument("--days", type=int, default=7, help="first_seen window in days (default 7)")
-        parser.add_argument("--min-comp", type=int, default=0,
-                            help="drop postings whose listed comp is below this (unlisted comp passes)")
+        parser.add_argument(
+            "--days", type=int, default=7, help="first_seen window in days (default 7)"
+        )
+        parser.add_argument(
+            "--min-comp",
+            type=int,
+            default=0,
+            help="drop postings whose listed comp is below this (unlisted comp passes)",
+        )
         parser.add_argument("--out", default=OUT_PATH)
 
     def handle(self, *args, days, min_comp, out, **opts):
         now = timezone.now()
         qs = (
-            Posting.objects.filter(build_swe_title_q(), first_seen__gte=now - timedelta(days=days),
-                                   last_seen__gte=now - timedelta(days=3))
+            Posting.objects.filter(
+                build_swe_title_q(),
+                first_seen__gte=now - timedelta(days=days),
+                last_seen__gte=now - timedelta(days=3),
+            )
             .exclude(title__iregex=DISQUALIFY_RE.pattern)
             .exclude(company__is_invalid=True)
             .exclude(company__ats_scoring_blacklisted=True)
@@ -121,7 +146,8 @@ class Command(BaseCommand):
         )
 
         prior_apps = dict(
-            Application.objects.values("posting__company_id").annotate(n=Count("id"))
+            Application.objects.values("posting__company_id")
+            .annotate(n=Count("id"))
             .values_list("posting__company_id", "n")
         )
 
@@ -145,7 +171,11 @@ class Command(BaseCommand):
             key = (p.company_id, norm_title(p.title))
             g = groups.get(key)
             if g is None:
-                groups[key] = {"p": p, "locations": [p.location], "first_seen": p.first_seen}
+                groups[key] = {
+                    "p": p,
+                    "locations": [p.location],
+                    "first_seen": p.first_seen,
+                }
             else:
                 if p.location not in g["locations"]:
                     g["locations"].append(p.location)
@@ -156,22 +186,28 @@ class Command(BaseCommand):
         rows = []
         for g in groups.values():
             p = g["p"]
-            rows.append({
-                "first_seen": timezone.localtime(g["first_seen"]).strftime("%Y-%m-%d %H:%M"),
-                "company": p.company.name or p.company.slug,
-                "title": p.title.strip(),
-                "locations": " / ".join(l for l in g["locations"] if l),
-                "comp": format_comp(p.lowest_comp, p.avg_comp),
-                "workplace_type": p.workplace_type,
-                "posted_at": p.posted_at.date().isoformat() if p.posted_at else "",
-                "platform": p.company.ats_platform,
-                "prior_apps_at_company": prior_apps.get(p.company_id, 0),
-                "url": p.public_url,
-            })
+            rows.append(
+                {
+                    "first_seen": timezone.localtime(g["first_seen"]).strftime(
+                        "%Y-%m-%d %H:%M"
+                    ),
+                    "company": p.company.name or p.company.slug,
+                    "title": p.title.strip(),
+                    "locations": " / ".join(loc for loc in g["locations"] if loc),
+                    "comp": format_comp(p.lowest_comp, p.avg_comp),
+                    "workplace_type": p.workplace_type,
+                    "posted_at": p.posted_at.date().isoformat() if p.posted_at else "",
+                    "platform": p.company.ats_platform,
+                    "prior_apps_at_company": prior_apps.get(p.company_id, 0),
+                    "url": p.public_url,
+                }
+            )
         rows.sort(key=lambda r: r["first_seen"], reverse=True)
 
         with open(out, "w", newline="", encoding="utf-8") as f:
-            writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()) if rows else ["first_seen"])
+            writer = csv.DictWriter(
+                f, fieldnames=list(rows[0].keys()) if rows else ["first_seen"]
+            )
             writer.writeheader()
             writer.writerows(rows)
 

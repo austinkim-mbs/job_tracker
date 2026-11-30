@@ -1,12 +1,13 @@
 import base64
-import email
 import logging
+import os
+
+from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
-from google.auth.transport.requests import Request
 from googleapiclient.discovery import build
-from config import CREDENTIALS_PATH, TOKEN_PATH, GMAIL_QUERY
-import os
+
+from config import CREDENTIALS_PATH, GMAIL_QUERY, TOKEN_PATH
 
 log = logging.getLogger(__name__)
 
@@ -116,7 +117,9 @@ class GmailPoller:
         for part in GmailPoller._walk_parts(payload):
             mime = (part.get("mimeType") or "").lower()
             filename = (part.get("filename") or "").lower()
-            if mime in ("text/calendar", "application/ics") or filename.endswith(".ics"):
+            if mime in ("text/calendar", "application/ics") or filename.endswith(
+                ".ics"
+            ):
                 return True
         return False
 
@@ -143,6 +146,7 @@ class GmailPoller:
 
     def _strip_html(self, html: str) -> str:
         import re
+
         text = re.sub(r"<[^>]+>", " ", html)
         text = re.sub(r"\s+", " ", text)
         return text.strip()

@@ -19,7 +19,7 @@ TIER1_STATES = {"CA", "NY"}
 
 
 def normalize_state(state: str) -> str:
-    """"California"/"ca" -> "CA". Ashby's structured locations store the full
+    """ "California"/"ca" -> "CA". Ashby's structured locations store the full
     state name while classify_location() returns the abbreviation -- before
     2026-11-10 tier_for only matched "CA"/"NY", so every company whose
     California/New York postings came through as full names (e.g. Mantle, all
@@ -40,7 +40,11 @@ class Command(BaseCommand):
     help = __doc__
 
     def add_arguments(self, parser):
-        parser.add_argument("--force", action="store_true", help="recompute even companies with an existing rank")
+        parser.add_argument(
+            "--force",
+            action="store_true",
+            help="recompute even companies with an existing rank",
+        )
 
     def handle(self, *args, **options):
         qs = (
@@ -72,7 +76,9 @@ class Command(BaseCommand):
             if checked % 20000 == 0:
                 self.stdout.write(f"  {checked}/{total} scanned")
 
-        self.stdout.write(f"scanned {checked} postings, {len(best_tier)} companies qualify for a rank")
+        self.stdout.write(
+            f"scanned {checked} postings, {len(best_tier)} companies qualify for a rank"
+        )
 
         force = options["force"]
         updated = 0

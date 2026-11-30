@@ -62,14 +62,22 @@ class Command(BaseCommand):
                 best_per_company[p.company_id] = seen_at
 
             if checked % 20000 == 0:
-                self.stdout.write(f"  {checked}/{total} scanned, {us_hits} US-engineering hits so far")
+                self.stdout.write(
+                    f"  {checked}/{total} scanned, {us_hits} US-engineering hits so far"
+                )
 
-        self.stdout.write(f"scanned {checked} postings, {us_hits} were US + engineering")
+        self.stdout.write(
+            f"scanned {checked} postings, {us_hits} were US + engineering"
+        )
         self.stdout.write(f"updating {len(best_per_company)} companies...")
 
         updated = 0
         for company_id, seen_at in best_per_company.items():
-            Company.objects.filter(id=company_id).update(last_us_engineering_posting_at=seen_at)
+            Company.objects.filter(id=company_id).update(
+                last_us_engineering_posting_at=seen_at
+            )
             updated += 1
 
-        self.stdout.write(f"done: {updated} companies now have last_us_engineering_posting_at set")
+        self.stdout.write(
+            f"done: {updated} companies now have last_us_engineering_posting_at set"
+        )

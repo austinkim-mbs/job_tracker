@@ -43,14 +43,34 @@ from tracker.features import (  # noqa: E402,F401  (re-exported for older import
 )
 from tracker.models import Posting  # noqa: E402
 
-OUT_PATH = os.path.join(os.path.dirname(__file__), "..", "bay_area_fullstack_postings_scored.csv")
+OUT_PATH = os.path.join(
+    os.path.dirname(__file__), "..", "bay_area_fullstack_postings_scored.csv"
+)
 
 BAY_AREA_CITIES = [
-    "san francisco", r"\bsf\b", "oakland", "berkeley", "san jose",
-    "palo alto", "mountain view", "redwood city", "san mateo",
-    "sunnyvale", "menlo park", "santa clara", "fremont", "cupertino",
-    "south san francisco", "burlingame", "foster city", "emeryville",
-    "daly city", "walnut creek", "san rafael", "novato", "pleasanton",
+    "san francisco",
+    r"\bsf\b",
+    "oakland",
+    "berkeley",
+    "san jose",
+    "palo alto",
+    "mountain view",
+    "redwood city",
+    "san mateo",
+    "sunnyvale",
+    "menlo park",
+    "santa clara",
+    "fremont",
+    "cupertino",
+    "south san francisco",
+    "burlingame",
+    "foster city",
+    "emeryville",
+    "daly city",
+    "walnut creek",
+    "san rafael",
+    "novato",
+    "pleasanton",
     "bay area",
 ]
 
@@ -64,10 +84,17 @@ BAY_AREA_CITIES = [
 # of them (e.g. "Software Engineer in Test", "Founding Engineer, DevOps"),
 # which DISQUALIFY_RE below catches as a second pass.
 SWE_TITLE_PATTERNS = [
-    r"software engineer", r"\bswe\b", r"full[- ]?stack",
-    r"member of technical staff", r"design engineer", r"founding engineer",
-    r"back[- ]?end engineer", r"front[- ]?end engineer",
-    r"application engineer", r"platform engineer", r"product engineer",
+    r"software engineer",
+    r"\bswe\b",
+    r"full[- ]?stack",
+    r"member of technical staff",
+    r"design engineer",
+    r"founding engineer",
+    r"back[- ]?end engineer",
+    r"front[- ]?end engineer",
+    r"application engineer",
+    r"platform engineer",
+    r"product engineer",
 ]
 
 DISQUALIFY_RE = re.compile(
@@ -100,6 +127,7 @@ def build_bay_area_loc_q() -> Q:
 
 # Thin wrappers kept under their old names. `desc` is a PostingDescription
 # (posting.content), None, or raw description text.
+
 
 def is_hardware_flavored_role(title: str, desc) -> bool:
     return features.is_hardware_role(title, desc)
@@ -136,8 +164,11 @@ def build_stage1_queryset(days: int = 90):
     # not excluded here; it's scored without penalty.
     exclude_filter = Q(title__iregex=r"(?<!technical )staff")
     return (
-        Posting.objects.filter(build_swe_title_q(), build_bay_area_loc_q() | build_remote_us_q(),
-                               posted_at__gte=cutoff)
+        Posting.objects.filter(
+            build_swe_title_q(),
+            build_bay_area_loc_q() | build_remote_us_q(),
+            posted_at__gte=cutoff,
+        )
         .exclude(exclude_filter)
         .exclude(title__iregex=DISQUALIFY_RE.pattern)
         .select_related("company", "content")
@@ -156,28 +187,49 @@ def main():
             continue
         score, notes = score_posting(p.title, p.content)
         passed, reason = stage1_gate(p.title, p.content, score)
-        rows.append({
-            "company": p.company.name or p.company.slug,
-            "title": p.title,
-            "location": p.location,
-            "avg_comp": p.avg_comp or "",
-            "lowest_comp": p.lowest_comp or "",
-            "workplace_type": p.workplace_type,
-            "posted_at": p.posted_at.date().isoformat() if p.posted_at else "",
-            "ats_fit_score": score,
-            "stage1_pass": "yes" if passed else "no",
-            "stage1_reason": reason,
-            "recruiter_fit_score": p.recruiter_fit_score if p.recruiter_fit_score is not None else "",
-            "desirability_score": p.desirability_score if p.desirability_score is not None else "",
-            "ats_notes": notes,
-            "url": p.public_url,
-        })
+        rows.append(
+            {
+                "company": p.company.name or p.company.slug,
+                "title": p.title,
+                "location": p.location,
+                "avg_comp": p.avg_comp or "",
+                "lowest_comp": p.lowest_comp or "",
+                "workplace_type": p.workplace_type,
+                "posted_at": p.posted_at.date().isoformat() if p.posted_at else "",
+                "ats_fit_score": score,
+                "stage1_pass": "yes" if passed else "no",
+                "stage1_reason": reason,
+                "recruiter_fit_score": p.recruiter_fit_score
+                if p.recruiter_fit_score is not None
+                else "",
+                "desirability_score": p.desirability_score
+                if p.desirability_score is not None
+                else "",
+                "ats_notes": notes,
+                "url": p.public_url,
+            }
+        )
 
-    rows.sort(key=lambda r: (r["stage1_pass"] == "yes", r["ats_fit_score"]), reverse=True)
+    rows.sort(
+        key=lambda r: (r["stage1_pass"] == "yes", r["ats_fit_score"]), reverse=True
+    )
 
-    fieldnames = ["company", "title", "location", "avg_comp", "lowest_comp",
-                  "workplace_type", "posted_at", "ats_fit_score", "stage1_pass", "stage1_reason",
-                  "recruiter_fit_score", "desirability_score", "ats_notes", "url"]
+    fieldnames = [
+        "company",
+        "title",
+        "location",
+        "avg_comp",
+        "lowest_comp",
+        "workplace_type",
+        "posted_at",
+        "ats_fit_score",
+        "stage1_pass",
+        "stage1_reason",
+        "recruiter_fit_score",
+        "desirability_score",
+        "ats_notes",
+        "url",
+    ]
     with open(OUT_PATH, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
@@ -188,7 +240,9 @@ def main():
     print(f"stage 1: {n_pass} pass / {len(rows) - n_pass} gated out")
     if rows:
         scores = [r["ats_fit_score"] for r in rows]
-        print(f"score distribution: min={min(scores)}, max={max(scores)}, avg={sum(scores) / len(scores):.1f}")
+        print(
+            f"score distribution: min={min(scores)}, max={max(scores)}, avg={sum(scores) / len(scores):.1f}"
+        )
 
 
 if __name__ == "__main__":

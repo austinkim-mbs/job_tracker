@@ -29,7 +29,9 @@ from django.conf import settings
 from django.core.management import call_command
 from django.core.management.base import BaseCommand
 
-MARKER_PATH = os.path.join(settings.BASE_DIR, "tmp", "refresh_staged_nongem_done.marker")
+MARKER_PATH = os.path.join(
+    settings.BASE_DIR, "tmp", "refresh_staged_nongem_done.marker"
+)
 
 
 class Command(BaseCommand):
@@ -37,7 +39,10 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument(
-            "--tier", type=int, choices=[1, 2, 3], default=None,
+            "--tier",
+            type=int,
+            choices=[1, 2, 3],
+            default=None,
             help="only refresh this preference tier instead of the whole watchlist",
         )
 
@@ -50,7 +55,9 @@ class Command(BaseCommand):
         tier_kwargs = {"tier": options["tier"]} if options["tier"] is not None else {}
 
         self.stdout.write("[1/2] fetching every platform except gem...")
-        call_command("fetch_preferred_companies", exclude_platform=["gem"], **tier_kwargs)
+        call_command(
+            "fetch_preferred_companies", exclude_platform=["gem"], **tier_kwargs
+        )
 
         self.stdout.write("[2/2] regenerating dashboard...")
         script = os.path.join(settings.BASE_DIR, "generate_swe_market_dashboard.py")

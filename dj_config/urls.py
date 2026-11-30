@@ -14,12 +14,13 @@ Including another URLconf
     1. Import the include() function: from django.urls import include, path
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
+
 from django.contrib import admin
 from django.urls import include, path
 
 urlpatterns = [
-    path('admin/', admin.site.urls),
-    path('swe/', include('tracker.urls')),
+    path("admin/", admin.site.urls),
+    path("swe/", include("tracker.urls")),
     # Deprioritized (2026-11-30): interview_funnel is gitignored and unwired for now.
     # path('', include('interview_funnel.urls')),
 ]

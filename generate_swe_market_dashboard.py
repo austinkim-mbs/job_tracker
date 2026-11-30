@@ -19,7 +19,7 @@ Run: python generate_swe_market_dashboard.py
 import json
 import os
 import re
-from collections import Counter, defaultdict
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from statistics import mean, median, quantiles
 
@@ -63,12 +63,21 @@ FOUNDING_ENGINEER_RE = re.compile(r"founding engineer", re.IGNORECASE)
 # vocabulary live in tracker/features.py, extracted once per description.
 
 PLATFORM_LABELS = {
-    "ashby": "Ashby", "greenhouse": "Greenhouse", "lever": "Lever",
-    "smartrecruiters": "SmartRecruiters", "workable": "Workable",
-    "gem": "Gem", "breezy": "Breezy", "rippling": "Rippling",
+    "ashby": "Ashby",
+    "greenhouse": "Greenhouse",
+    "lever": "Lever",
+    "smartrecruiters": "SmartRecruiters",
+    "workable": "Workable",
+    "gem": "Gem",
+    "breezy": "Breezy",
+    "rippling": "Rippling",
 }
 
-WORKPLACE_PILL = {"remote": "pill--remote", "hybrid": "pill--hybrid", "onsite": "pill--onsite"}
+WORKPLACE_PILL = {
+    "remote": "pill--remote",
+    "hybrid": "pill--hybrid",
+    "onsite": "pill--onsite",
+}
 
 
 def build_title_q() -> Q:
@@ -115,7 +124,13 @@ def epoch_ms(dt) -> int:
 
 
 def esc(s) -> str:
-    return (s or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+    return (
+        (s or "")
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace('"', "&quot;")
+    )
 
 
 def main():
@@ -163,7 +178,14 @@ def main():
         platforms_seen.add(p.company.ats_platform)
 
         entry = companies.setdefault(p.company_id, {"company": p.company, "rows": []})
-        entry["rows"].append({"posting": p, "tags": tags, "state": row_state, "first_seen_ms": first_seen_ms})
+        entry["rows"].append(
+            {
+                "posting": p,
+                "tags": tags,
+                "state": row_state,
+                "first_seen_ms": first_seen_ms,
+            }
+        )
 
     total_postings = sum(len(e["rows"]) for e in companies.values())
     total_companies = len(companies)
@@ -175,17 +197,32 @@ def main():
         rows = entry["rows"]
         comp_maxes = [r["posting"].avg_comp for r in rows if r["posting"].avg_comp]
         ats_maxes = [r["posting"].ats_score for r in rows if r["posting"].ats_score]
-        fit_maxes = [r["posting"].recruiter_fit_score for r in rows if r["posting"].recruiter_fit_score]
-        posted_ats = [epoch_ms(r["posting"].posted_at) for r in rows if r["posting"].posted_at]
-        states = sorted({r["state"] for r in rows if r["state"] and r["state"] != "remote"})
+        fit_maxes = [
+            r["posting"].recruiter_fit_score
+            for r in rows
+            if r["posting"].recruiter_fit_score
+        ]
+        posted_ats = [
+            epoch_ms(r["posting"].posted_at) for r in rows if r["posting"].posted_at
+        ]
+        states = sorted(
+            {r["state"] for r in rows if r["state"] and r["state"] != "remote"}
+        )
         rank = company.preference_rank
 
         name = (company.name or company.slug).capitalize()
-        platform_label = PLATFORM_LABELS.get(company.ats_platform, company.ats_platform.capitalize())
-        rank_pill = f'<span class="pill pill--rank{rank}">Rank {rank}</span>' if rank in (1, 2, 3) else ""
+        platform_label = PLATFORM_LABELS.get(
+            company.ats_platform, company.ats_platform.capitalize()
+        )
+        rank_pill = (
+            f'<span class="pill pill--rank{rank}">Rank {rank}</span>'
+            if rank in (1, 2, 3)
+            else ""
+        )
         comp_meta = (
             f'<span class="company-comp num">{fmt_comp_k(min(comp_maxes))}&ndash;{fmt_comp_k(max(comp_maxes))}</span>'
-            if comp_maxes else ""
+            if comp_maxes
+            else ""
         )
 
         row_html = []
@@ -193,8 +230,14 @@ def main():
             p = r["posting"]
             workplace_key = (p.workplace_type or "").lower()
             pill_class = WORKPLACE_PILL.get(workplace_key, "pill--unknown")
-            setting_html = f'<span class="pill {pill_class}">{esc(p.workplace_type) or "—"}</span>'
-            tag_spans = "".join(f'<span class="tag">{esc(label)}</span>' for slug, label, _ in TAG_PATTERNS if slug in r["tags"])
+            setting_html = (
+                f'<span class="pill {pill_class}">{esc(p.workplace_type) or "—"}</span>'
+            )
+            tag_spans = "".join(
+                f'<span class="tag">{esc(label)}</span>'
+                for slug, label, _ in TAG_PATTERNS
+                if slug in r["tags"]
+            )
             search_blob = esc(f"{p.title} {name} {p.location}".lower())
             row_html.append(
                 f'<tr class="role-row" data-id="{esc(p.id)}" data-seen="{"1" if p.seen_at else ""}" '
@@ -204,32 +247,34 @@ def main():
                 f'<td class="cell-seen"><button type="button" class="seen-btn" title="Toggle seen" aria-label="Toggle seen">&#10003;</button></td>'
                 f'<td class="cell-title"><a href="{esc(p.public_url)}" target="_blank" rel="noopener">{esc(p.title)}</a></td>'
                 f'<td class="cell-loc" title="{esc(p.location)}">{esc(p.location) or "—"}</td>'
-                f'<td>{setting_html}</td>'
+                f"<td>{setting_html}</td>"
                 f'<td class="cell-comp num">{fmt_comp(p.avg_comp)}</td>'
                 f'<td class="cell-date num">{fmt_date(p.posted_at)}</td>'
                 f'<td class="cell-score num">{p.ats_score or "—"}</td>'
                 f'<td class="cell-score num">{p.recruiter_fit_score or "—"}</td>'
                 f'<td class="cell-tags">{tag_spans}</td>'
-                f'</tr>'
+                f"</tr>"
             )
 
-        company_blocks.append((
-            len(rows),
-            f'<details class="company" data-company-search="{esc(name.lower())}" '
-            f'data-comp-max="{max(comp_maxes) if comp_maxes else 0}" '
-            f'data-ats-max="{max(ats_maxes) if ats_maxes else 0}" '
-            f'data-fit-max="{max(fit_maxes) if fit_maxes else 0}" '
-            f'data-latest-posted="{max(posted_ats) if posted_ats else 0}" '
-            f'data-rank="{rank if rank is not None else ""}" data-states="{" ".join(states)}">'
-            f'<summary><span class="company-name">{esc(name)}'
-            f'<span class="pill pill--platform pill--platform-{company.ats_platform}">{esc(platform_label)}</span>'
-            f'{rank_pill}</span>'
-            f'<span class="company-meta"><span class="company-count">{len(rows)} role{"s" if len(rows) != 1 else ""}</span>'
-            f'{comp_meta}</span></summary>'
-            f'<table><thead><tr><th class="cell-seen" title="Seen">Seen</th><th>Role</th><th>Location</th><th>Setting</th><th class="num">Comp</th>'
-            f'<th class="num">Posted</th><th class="num">ATS</th><th class="num">Fit</th><th>Skills</th></tr></thead>'
-            f'<tbody>{"".join(row_html)}</tbody></table></details>'
-        ))
+        company_blocks.append(
+            (
+                len(rows),
+                f'<details class="company" data-company-search="{esc(name.lower())}" '
+                f'data-comp-max="{max(comp_maxes) if comp_maxes else 0}" '
+                f'data-ats-max="{max(ats_maxes) if ats_maxes else 0}" '
+                f'data-fit-max="{max(fit_maxes) if fit_maxes else 0}" '
+                f'data-latest-posted="{max(posted_ats) if posted_ats else 0}" '
+                f'data-rank="{rank if rank is not None else ""}" data-states="{" ".join(states)}">'
+                f'<summary><span class="company-name">{esc(name)}'
+                f'<span class="pill pill--platform pill--platform-{company.ats_platform}">{esc(platform_label)}</span>'
+                f"{rank_pill}</span>"
+                f'<span class="company-meta"><span class="company-count">{len(rows)} role{"s" if len(rows) != 1 else ""}</span>'
+                f"{comp_meta}</span></summary>"
+                f'<table><thead><tr><th class="cell-seen" title="Seen">Seen</th><th>Role</th><th>Location</th><th>Setting</th><th class="num">Comp</th>'
+                f'<th class="num">Posted</th><th class="num">ATS</th><th class="num">Fit</th><th>Skills</th></tr></thead>'
+                f"<tbody>{''.join(row_html)}</tbody></table></details>",
+            )
+        )
 
     company_blocks.sort(key=lambda t: t[0], reverse=True)
     company_html = "\n".join(block for _, block in company_blocks)
@@ -237,13 +282,23 @@ def main():
     # ---- controls: state filter, chips ----
     remote_count = state_counts.pop("remote", 0) + state_counts.pop("", 0)
     state_options = ['<option value="">All locations</option>']
-    for state, count in sorted(state_counts.items(), key=lambda kv: kv[1], reverse=True):
-        state_options.append(f'<option value="{esc(state)}">{esc(state)} ({count})</option>')
-    state_options.append(f'<option value="remote">Remote / unspecified ({remote_count})</option>')
+    for state, count in sorted(
+        state_counts.items(), key=lambda kv: kv[1], reverse=True
+    ):
+        state_options.append(
+            f'<option value="{esc(state)}">{esc(state)} ({count})</option>'
+        )
+    state_options.append(
+        f'<option value="remote">Remote / unspecified ({remote_count})</option>'
+    )
 
     chip_html = "".join(
         f'<button type="button" class="chip" data-tag="{slug}">{esc(label)} <span class="chip-count">{tag_counts[slug]}</span></button>'
-        for slug, label, count in sorted(((s, l, tag_counts[s]) for s, l, _ in TAG_PATTERNS), key=lambda t: t[2], reverse=True)
+        for slug, label, count in sorted(
+            ((s, lbl, tag_counts[s]) for s, lbl, _ in TAG_PATTERNS),
+            key=lambda t: t[2],
+            reverse=True,
+        )
         if tag_counts[slug]
     )
 
@@ -256,18 +311,22 @@ def main():
             q25, _, q75 = quantiles(comp_values, n=4)
         else:
             q25 = q75 = med
-        comp_range = f"{fmt_comp_k(min(comp_values))}&ndash;{fmt_comp_k(max(comp_values))}"
-        stats_html = f'''
+        comp_range = (
+            f"{fmt_comp_k(min(comp_values))}&ndash;{fmt_comp_k(max(comp_values))}"
+        )
+        stats_html = f"""
       <div class="stat"><div class="stat-label">Disclosed comp</div><div class="stat-value num">{disclosed:,} <span style="font-size:12px;color:var(--ink-muted);font-weight:400;">of {total_postings:,}</span></div></div>
       <div class="stat"><div class="stat-label">Median</div><div class="stat-value num">{fmt_comp(med)}</div></div>
       <div class="stat"><div class="stat-label">Mean</div><div class="stat-value num">{fmt_comp(avg)}</div></div>
       <div class="stat"><div class="stat-label">25th pct</div><div class="stat-value num">{fmt_comp(q25)}</div></div>
       <div class="stat"><div class="stat-label">75th pct</div><div class="stat-value num">{fmt_comp(q75)}</div></div>
-      <div class="stat"><div class="stat-label">Range</div><div class="stat-value num">{comp_range}</div></div>'''
+      <div class="stat"><div class="stat-label">Range</div><div class="stat-value num">{comp_range}</div></div>"""
     else:
         stats_html = '<div class="stat"><div class="stat-label">Disclosed comp</div><div class="stat-value num">0</div></div>'
 
-    platform_list = ", ".join(PLATFORM_LABELS.get(p, p.capitalize()) for p in sorted(platforms_seen))
+    platform_list = ", ".join(
+        PLATFORM_LABELS.get(p, p.capitalize()) for p in sorted(platforms_seen)
+    )
     today = datetime.now().strftime("%Y-%m-%d")
 
     html_out = TEMPLATE.format(
@@ -289,7 +348,9 @@ def main():
     with open(OUT_PATH, "w", encoding="utf-8") as f:
         f.write(html_out)
 
-    print(f"wrote {total_postings} postings across {total_companies} companies to {OUT_PATH}")
+    print(
+        f"wrote {total_postings} postings across {total_companies} companies to {OUT_PATH}"
+    )
     print(f"disclosed comp: {disclosed}/{total_postings}")
 
 

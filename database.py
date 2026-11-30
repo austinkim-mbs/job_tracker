@@ -1,6 +1,9 @@
 from datetime import datetime
-from sqlalchemy import create_engine, Column, String, Integer, Float, DateTime, Text
-from sqlalchemy.orm import declarative_base, Session as OrmSession
+
+from sqlalchemy import Column, DateTime, Integer, String, Text, create_engine
+from sqlalchemy.orm import Session as OrmSession
+from sqlalchemy.orm import declarative_base
+
 from config import DB_PATH
 
 Base = declarative_base()
@@ -45,11 +48,13 @@ class Database:
 
     def mark_email_processed(self, email_id: str, thread_id: str, application_id: int):
         with self.session() as s:
-            s.merge(ProcessedEmail(
-                email_id=email_id,
-                thread_id=thread_id,
-                application_id=application_id,
-            ))
+            s.merge(
+                ProcessedEmail(
+                    email_id=email_id,
+                    thread_id=thread_id,
+                    application_id=application_id,
+                )
+            )
             s.commit()
 
     def get_application(self, company: str, job_title: str) -> Application | None:
@@ -85,6 +90,7 @@ class Database:
     def get_stale_applications(self, threshold_days: int) -> list[Application]:
         """Return applications with no update in threshold_days that aren't terminal."""
         from datetime import timedelta
+
         from config import TERMINAL_STATUSES
 
         cutoff = datetime.utcnow() - timedelta(days=threshold_days)
@@ -129,12 +135,20 @@ class Database:
         with self.session() as s:
             for rec in records:
                 if not rec.get("job_related"):
-                    s.merge(ProcessedEmail(
-                        email_id=rec["email_id"],
-                        thread_id=rec.get("thread_id", ""),
-                        application_id=-1,
-                    ))
-                    results.append({"email_id": rec["email_id"], "application_id": -1, "status": "skipped"})
+                    s.merge(
+                        ProcessedEmail(
+                            email_id=rec["email_id"],
+                            thread_id=rec.get("thread_id", ""),
+                            application_id=-1,
+                        )
+                    )
+                    results.append(
+                        {
+                            "email_id": rec["email_id"],
+                            "application_id": -1,
+                            "status": "skipped",
+                        }
+                    )
                     continue
 
                 company = rec.get("company") or "Unknown"
@@ -145,7 +159,9 @@ class Database:
                     .first()
                 )
                 current_status = app.status if app else None
-                new_status = state_machine.transition(current_status, rec.get("event_type", "unknown"))
+                new_status = state_machine.transition(
+                    current_status, rec.get("event_type", "unknown")
+                )
                 now = datetime.utcnow()
 
                 if app is None:
@@ -175,12 +191,20 @@ class Database:
                     if rec.get("notes"):
                         app.notes = rec["notes"]
 
-                s.merge(ProcessedEmail(
-                    email_id=rec["email_id"],
-                    thread_id=rec.get("thread_id", ""),
-                    application_id=app.id,
-                ))
-                results.append({"email_id": rec["email_id"], "application_id": app.id, "status": new_status})
+                s.merge(
+                    ProcessedEmail(
+                        email_id=rec["email_id"],
+                        thread_id=rec.get("thread_id", ""),
+                        application_id=app.id,
+                    )
+                )
+                results.append(
+                    {
+                        "email_id": rec["email_id"],
+                        "application_id": app.id,
+                        "status": new_status,
+                    }
+                )
 
             s.commit()
         return results

@@ -15,21 +15,43 @@ Run: python manage.py score_postings --dry-run
 """
 
 from django.core.management.base import BaseCommand
-from django.db.models import Q
 
 from resume_scorer import SCORER_VERSION, ResumeScorer
-from score_bay_area_postings import build_stage1_queryset, is_hardware_flavored_role, stage1_gate
+from score_bay_area_postings import (
+    build_stage1_queryset,
+    is_hardware_flavored_role,
+    stage1_gate,
+)
 
 
 class Command(BaseCommand):
-    help = "Stage-2 Claude scoring of Stage-1-passing postings; saves scores onto Posting."
+    help = (
+        "Stage-2 Claude scoring of Stage-1-passing postings; saves scores onto Posting."
+    )
 
     def add_arguments(self, parser):
-        parser.add_argument("--limit", type=int, default=25, help="Max postings to score this run (default 25)")
-        parser.add_argument("--days", type=int, default=90, help="Only postings posted in the last N days (default 90)")
-        parser.add_argument("--rescore", action="store_true",
-                            help="Also re-score postings already scored by an older/different scorer version")
-        parser.add_argument("--dry-run", action="store_true", help="List what would be scored; no API calls")
+        parser.add_argument(
+            "--limit",
+            type=int,
+            default=25,
+            help="Max postings to score this run (default 25)",
+        )
+        parser.add_argument(
+            "--days",
+            type=int,
+            default=90,
+            help="Only postings posted in the last N days (default 90)",
+        )
+        parser.add_argument(
+            "--rescore",
+            action="store_true",
+            help="Also re-score postings already scored by an older/different scorer version",
+        )
+        parser.add_argument(
+            "--dry-run",
+            action="store_true",
+            help="List what would be scored; no API calls",
+        )
 
     def handle(self, *args, **opts):
         qs = build_stage1_queryset(days=opts["days"])
@@ -49,7 +71,9 @@ class Command(BaseCommand):
                 if len(todo) >= opts["limit"]:
                     break
 
-        self.stdout.write(f"{len(todo)} Stage-1-passing postings to score (limit {opts['limit']}).")
+        self.stdout.write(
+            f"{len(todo)} Stage-1-passing postings to score (limit {opts['limit']})."
+        )
         if opts["dry_run"]:
             for p in todo:
                 self.stdout.write(f"  {p.company.name} - {p.title} ({p.location})")
@@ -62,7 +86,9 @@ class Command(BaseCommand):
                 r = scorer.score_posting(p)
             except Exception as e:  # one bad posting shouldn't stop the batch
                 failed += 1
-                self.stdout.write(self.style.WARNING(f"  FAILED {p.company.name} - {p.title}: {e}"))
+                self.stdout.write(
+                    self.style.WARNING(f"  FAILED {p.company.name} - {p.title}: {e}")
+                )
                 continue
             ok += 1
             self.stdout.write(

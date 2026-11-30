@@ -26,7 +26,9 @@ class Command(BaseCommand):
             cur.execute(f"SELECT COUNT(*) {orphan_sql}")
             n = cur.fetchone()[0]
             if dry_run:
-                self.stdout.write(f"{n} unreferenced descriptions (dry run, nothing deleted)")
+                self.stdout.write(
+                    f"{n} unreferenced descriptions (dry run, nothing deleted)"
+                )
                 return
             cur.execute(f"DELETE {orphan_sql}")
         self.stdout.write(self.style.SUCCESS(f"deleted {n} unreferenced descriptions"))

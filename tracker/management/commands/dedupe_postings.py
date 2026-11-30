@@ -37,8 +37,17 @@ from django.db import connection, transaction
 
 from tracker.models import Company, posting_hash
 
-DATA_FIELDS = ["company_id", "title", "location", "url", "content_id", "avg_comp",
-               "lowest_comp", "posted_at", "workplace_type"]
+DATA_FIELDS = [
+    "company_id",
+    "title",
+    "location",
+    "url",
+    "content_id",
+    "avg_comp",
+    "lowest_comp",
+    "posted_at",
+    "workplace_type",
+]
 SCORE_FIELDS = ["ats_score", "recruiter_fit_score", "fit_notes", "role_type"]
 
 
@@ -46,7 +55,11 @@ class Command(BaseCommand):
     help = __doc__
 
     def add_arguments(self, parser):
-        parser.add_argument("--dry-run", action="store_true", help="report what would change, write nothing")
+        parser.add_argument(
+            "--dry-run",
+            action="store_true",
+            help="report what would change, write nothing",
+        )
 
     def handle(self, *args, **options):
         dry = options["dry_run"]
@@ -66,7 +79,9 @@ class Command(BaseCommand):
         dups = [g for g in groups.values() if len(g) > 1]
         for group in dups:
             # keeper: the one with the most postings, then a rank, then oldest
-            group.sort(key=lambda c: (-c.postings.count(), c.preference_rank is None, c.id))
+            group.sort(
+                key=lambda c: (-c.postings.count(), c.preference_rank is None, c.id)
+            )
             keeper, losers = group[0], group[1:]
             ranks = [c.preference_rank for c in group if c.preference_rank is not None]
             self.stdout.write(
@@ -87,7 +102,9 @@ class Command(BaseCommand):
 
     def rekey_postings(self, dry):
         cur = connection.cursor()
-        companies = {c.id: c for c in Company.objects.only("id", "ats_platform", "slug")}
+        companies = {
+            c.id: c for c in Company.objects.only("id", "ats_platform", "slug")
+        }
         # Pass 1: light columns only
         cur.execute("SELECT id, company_id, url FROM tracker_posting")
         by_new = defaultdict(list)
@@ -105,8 +122,11 @@ class Command(BaseCommand):
         involved = [pid for n in changed_new_ids for pid in by_new[n]]
         full = {}
         for i in range(0, len(involved), 500):
-            chunk = involved[i:i + 500]
-            cur.execute(f"SELECT {', '.join(cols)} FROM tracker_posting WHERE id IN ({', '.join(['%s'] * len(chunk))})", chunk)
+            chunk = involved[i : i + 500]
+            cur.execute(
+                f"SELECT {', '.join(cols)} FROM tracker_posting WHERE id IN ({', '.join(['%s'] * len(chunk))})",
+                chunk,
+            )
             for row in cur.fetchall():
                 full[row[0]] = dict(zip(cols, row))
         groups = []
@@ -143,7 +163,10 @@ class Command(BaseCommand):
             vals["first_seen"] = min(r["first_seen"] for r in g)
             vals["last_seen"] = latest["last_seen"]
             for f in SCORE_FIELDS:
-                vals[f] = next((r[f] for r in [target, *others] if r[f] not in (None, "")), target[f])
+                vals[f] = next(
+                    (r[f] for r in [target, *others] if r[f] not in (None, "")),
+                    target[f],
+                )
             field_updates.append((vals, new_id))
 
             if latest is not target:
@@ -154,17 +177,26 @@ class Command(BaseCommand):
                 for app_id, date_applied in apps_by_posting.get(r["id"], []):
                     app_moves.append((app_id, new_id, date_applied))
 
-        self.stdout.write(f"{len(app_moves)} applications to re-point; {len(loc_moves)} location sets replaced")
+        self.stdout.write(
+            f"{len(app_moves)} applications to re-point; {len(loc_moves)} location sets replaced"
+        )
         if dry:
             for app_id, new_id, d in app_moves:
-                self.stdout.write(f"  application {app_id[:10]}… -> posting {new_id[:10]}…")
+                self.stdout.write(
+                    f"  application {app_id[:10]}… -> posting {new_id[:10]}…"
+                )
             return
 
         # 1. rename targets that don't already hold their new id (children follow;
         #    FKs are DEFERRABLE INITIALLY DEFERRED so order within the txn is fine)
         cur.executemany("UPDATE tracker_posting SET id=%s WHERE id=%s", renames)
-        cur.executemany("UPDATE tracker_posting_locations SET posting_id=%s WHERE posting_id=%s", renames)
-        cur.executemany("UPDATE tracker_application SET posting_id=%s WHERE posting_id=%s", renames)
+        cur.executemany(
+            "UPDATE tracker_posting_locations SET posting_id=%s WHERE posting_id=%s",
+            renames,
+        )
+        cur.executemany(
+            "UPDATE tracker_application SET posting_id=%s WHERE posting_id=%s", renames
+        )
 
         # 2. merged field values
         set_cols = [*DATA_FIELDS, "first_seen", "last_seen", *SCORE_FIELDS]
@@ -175,8 +207,13 @@ class Command(BaseCommand):
 
         # 3. locations: latest copy's set replaces the target's
         for src_id, new_id in loc_moves:
-            cur.execute("DELETE FROM tracker_posting_locations WHERE posting_id=%s", [new_id])
-            cur.execute("UPDATE tracker_posting_locations SET posting_id=%s WHERE posting_id=%s", [new_id, src_id])
+            cur.execute(
+                "DELETE FROM tracker_posting_locations WHERE posting_id=%s", [new_id]
+            )
+            cur.execute(
+                "UPDATE tracker_posting_locations SET posting_id=%s WHERE posting_id=%s",
+                [new_id, src_id],
+            )
 
         # 4. applications -> survivor, re-keyed (id hashes posting id + date)
         for app_id, new_id, date_applied in app_moves:
@@ -186,16 +223,30 @@ class Command(BaseCommand):
             cur.execute("SELECT 1 FROM tracker_application WHERE id=%s", [new_app_id])
             if cur.fetchone():
                 # same posting+date already has an application -- fold stages into it
-                cur.execute("UPDATE tracker_interviewstage SET application_id=%s WHERE application_id=%s", [new_app_id, app_id])
+                cur.execute(
+                    "UPDATE tracker_interviewstage SET application_id=%s WHERE application_id=%s",
+                    [new_app_id, app_id],
+                )
                 cur.execute("DELETE FROM tracker_application WHERE id=%s", [app_id])
             else:
-                cur.execute("UPDATE tracker_application SET id=%s, posting_id=%s WHERE id=%s", [new_app_id, new_id, app_id])
-                cur.execute("UPDATE tracker_interviewstage SET application_id=%s WHERE application_id=%s", [new_app_id, app_id])
+                cur.execute(
+                    "UPDATE tracker_application SET id=%s, posting_id=%s WHERE id=%s",
+                    [new_app_id, new_id, app_id],
+                )
+                cur.execute(
+                    "UPDATE tracker_interviewstage SET application_id=%s WHERE application_id=%s",
+                    [new_app_id, app_id],
+                )
 
         # 5. drop the redundant copies (their remaining location links first)
         for i in range(0, len(delete_ids), 500):
-            chunk = delete_ids[i:i + 500]
+            chunk = delete_ids[i : i + 500]
             ph = ", ".join(["%s"] * len(chunk))
-            cur.execute(f"DELETE FROM tracker_posting_locations WHERE posting_id IN ({ph})", chunk)
+            cur.execute(
+                f"DELETE FROM tracker_posting_locations WHERE posting_id IN ({ph})",
+                chunk,
+            )
             cur.execute(f"DELETE FROM tracker_posting WHERE id IN ({ph})", chunk)
-        self.stdout.write(f"done: {len(renames)} re-keyed, {len(delete_ids)} duplicates removed")
+        self.stdout.write(
+            f"done: {len(renames)} re-keyed, {len(delete_ids)} duplicates removed"
+        )

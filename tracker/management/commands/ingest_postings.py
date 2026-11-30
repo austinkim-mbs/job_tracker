@@ -20,7 +20,11 @@ from datetime import datetime, timezone
 from django.core.management.base import BaseCommand
 
 from comp_parser import parse_comp_range
-from tracker.location_utils import classify_location, classify_location_dict, is_engineering_title
+from tracker.location_utils import (
+    classify_location,
+    classify_location_dict,
+    is_engineering_title,
+)
 from tracker.models import Company, Posting
 
 BATCH_SIZE = 1000
@@ -108,19 +112,28 @@ def ingest_files(files: list[str], batch_size: int = BATCH_SIZE, stdout=None) ->
                     raw_locations = p.get("locations")
                     enriched = (
                         [classify_location_dict(loc) for loc in raw_locations]
-                        if raw_locations is not None else None
+                        if raw_locations is not None
+                        else None
                     )
-                    batch.append({
-                        "company": company, "title": p["title"], "url": p["url"],
-                        "location": p.get("location", ""), "description": p.get("description", ""),
-                        "avg_comp": avg_comp, "lowest_comp": lowest_comp,
-                        "posted_at": p.get("posted_at"), "workplace_type": p.get("workplace_type", ""),
-                        "locations": enriched,
-                    })
+                    batch.append(
+                        {
+                            "company": company,
+                            "title": p["title"],
+                            "url": p["url"],
+                            "location": p.get("location", ""),
+                            "description": p.get("description", ""),
+                            "avg_comp": avg_comp,
+                            "lowest_comp": lowest_comp,
+                            "posted_at": p.get("posted_at"),
+                            "workplace_type": p.get("workplace_type", ""),
+                            "locations": enriched,
+                        }
+                    )
 
                     if is_engineering_title(p["title"]):
                         regions = (
-                            [loc["region"] for loc in enriched] if enriched
+                            [loc["region"] for loc in enriched]
+                            if enriched
                             else [classify_location(p.get("location", "")).region]
                         )
                         if "us" in regions:
@@ -133,21 +146,32 @@ def ingest_files(files: list[str], batch_size: int = BATCH_SIZE, stdout=None) ->
                         flush()
 
                 if line_count % 5000 == 0:
-                    stdout.write(f"  {line_count} companies processed, {total_postings + len(batch)} postings so far")
+                    stdout.write(
+                        f"  {line_count} companies processed, {total_postings + len(batch)} postings so far"
+                    )
 
         stdout.write(f"  {path}: {line_count} companies")
 
     flush()
 
-    stdout.write(f"updating last_us_engineering_posting_at for {len(us_engineering_seen_at)} companies...")
+    stdout.write(
+        f"updating last_us_engineering_posting_at for {len(us_engineering_seen_at)} companies..."
+    )
     for company_id, seen_at in us_engineering_seen_at.items():
         company = get_company(company_id)
-        if company.last_us_engineering_posting_at is None or seen_at > company.last_us_engineering_posting_at:
-            Company.objects.filter(id=company_id).update(last_us_engineering_posting_at=seen_at)
+        if (
+            company.last_us_engineering_posting_at is None
+            or seen_at > company.last_us_engineering_posting_at
+        ):
+            Company.objects.filter(id=company_id).update(
+                last_us_engineering_posting_at=seen_at
+            )
 
     summary = {
-        "total_postings": total_postings, "empty_boards": empty_boards,
-        "newly_invalid": newly_invalid, "errors": errors,
+        "total_postings": total_postings,
+        "empty_boards": empty_boards,
+        "newly_invalid": newly_invalid,
+        "errors": errors,
     }
     stdout.write(
         f"done: {total_postings} postings upserted, {empty_boards} empty boards, "
@@ -160,8 +184,12 @@ class Command(BaseCommand):
     help = __doc__
 
     def add_arguments(self, parser):
-        parser.add_argument("files", nargs="+", help="JSONL files produced by dump_postings.py")
+        parser.add_argument(
+            "files", nargs="+", help="JSONL files produced by dump_postings.py"
+        )
         parser.add_argument("--batch-size", type=int, default=BATCH_SIZE)
 
     def handle(self, *args, **options):
-        ingest_files(options["files"], batch_size=options["batch_size"], stdout=self.stdout)
+        ingest_files(
+            options["files"], batch_size=options["batch_size"], stdout=self.stdout
+        )

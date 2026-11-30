@@ -15,14 +15,25 @@ from django.db import transaction
 from tracker.features import FEATURES_VERSION, extract_features
 from tracker.models import PostingDescription
 
-FIELDS = ["features_version", "text_len", "hardware_signal", "overleveled_signal", "domain_signal", "features"]
+FIELDS = [
+    "features_version",
+    "text_len",
+    "hardware_signal",
+    "overleveled_signal",
+    "domain_signal",
+    "features",
+]
 
 
 class Command(BaseCommand):
     help = __doc__
 
     def add_arguments(self, parser):
-        parser.add_argument("--all", action="store_true", help="re-extract every row, not just stale ones")
+        parser.add_argument(
+            "--all",
+            action="store_true",
+            help="re-extract every row, not just stale ones",
+        )
         parser.add_argument("--batch-size", type=int, default=2000)
 
     def handle(self, *args, **opts):
@@ -30,10 +41,16 @@ class Command(BaseCommand):
         if not opts["all"]:
             qs = qs.exclude(features_version=FEATURES_VERSION)
         hashes = list(qs.values_list("hash", flat=True))
-        self.stdout.write(f"{len(hashes)} descriptions to re-extract (features v{FEATURES_VERSION})")
+        self.stdout.write(
+            f"{len(hashes)} descriptions to re-extract (features v{FEATURES_VERSION})"
+        )
         size = opts["batch_size"]
         for i in range(0, len(hashes), size):
-            rows = list(PostingDescription.objects.filter(hash__in=hashes[i:i + size]).only("hash", "text"))
+            rows = list(
+                PostingDescription.objects.filter(hash__in=hashes[i : i + size]).only(
+                    "hash", "text"
+                )
+            )
             for row in rows:
                 for field, value in extract_features(row.text).items():
                     setattr(row, field, value)

@@ -35,7 +35,8 @@ FEATURES_VERSION = 1
 # or an LLM without another cleaning pass.
 _TAG_RE = re.compile(r"<[^>]+>")
 _BLOCK_END_TAG_RE = re.compile(
-    r"<(?:br\s*/?|/(?:p|div|h[1-6]|tr|ul|ol|section|article|table|blockquote)\s*)>", re.IGNORECASE
+    r"<(?:br\s*/?|/(?:p|div|h[1-6]|tr|ul|ol|section|article|table|blockquote)\s*)>",
+    re.IGNORECASE,
 )
 _LIST_ITEM_TAG_RE = re.compile(r"<li\b[^>]*>", re.IGNORECASE)
 _INLINE_WS_RE = re.compile(r"[^\S\n]+")
@@ -114,23 +115,69 @@ HARDWARE_ROLE_RE = re.compile(
 # is not penalized; only a dominant non-transferable primary language is
 # (STACK_MISMATCH_SIGNALS).
 CATEGORY_KEYWORDS = {
-    "languages": [r"\bpython\b", r"\btypescript\b", r"\bjavascript\b", r"\bjava\b(?!script)",
-                  r"\bmysql\b", r"\bsql\b", r"\bpostgres(ql)?\b"],
+    "languages": [
+        r"\bpython\b",
+        r"\btypescript\b",
+        r"\bjavascript\b",
+        r"\bjava\b(?!script)",
+        r"\bmysql\b",
+        r"\bsql\b",
+        r"\bpostgres(ql)?\b",
+    ],
     # Transferable full-stack rule: React <-> Next.js/Vue/Angular/Svelte.
-    "frontend": [r"\breact\b", r"\bredux\b", r"\bd3(\.js)?\b", r"\bhtml5?\b", r"\bcss3?\b",
-                 r"\bmaterial.?ui\b", r"\bnext\.?js\b", r"\bvue(\.js)?\b", r"\bangular\b",
-                 r"\bsvelte\b", r"\bfront[- ]?end\b"],
+    "frontend": [
+        r"\breact\b",
+        r"\bredux\b",
+        r"\bd3(\.js)?\b",
+        r"\bhtml5?\b",
+        r"\bcss3?\b",
+        r"\bmaterial.?ui\b",
+        r"\bnext\.?js\b",
+        r"\bvue(\.js)?\b",
+        r"\bangular\b",
+        r"\bsvelte\b",
+        r"\bfront[- ]?end\b",
+    ],
     # Transferable full-stack rule: Python/Django <-> Node/TS/Rails/FastAPI/Flask/Express/Spring.
-    "backend": [r"\bdjango\b", r"\bnode\.?js\b", r"\brest(ful)?\b", r"\bgraphql\b",
-                r"\bapis?\b", r"api design", r"data model", r"\bfastapi\b", r"\bflask\b",
-                r"\brails\b", r"\bexpress(\.js)?\b", r"\bnest\.?js\b", r"\bspring\b",
-                r"\bmicroservices?\b", r"\bback[- ]?end\b"],
-    "infra": [r"\bdocker\b", r"\bci\s?/\s?cd\b", r"\bterraform\b", r"\baws\b",
-              r"\bgithub actions\b", r"\bcloud\b", r"\bgcp\b"],
+    "backend": [
+        r"\bdjango\b",
+        r"\bnode\.?js\b",
+        r"\brest(ful)?\b",
+        r"\bgraphql\b",
+        r"\bapis?\b",
+        r"api design",
+        r"data model",
+        r"\bfastapi\b",
+        r"\bflask\b",
+        r"\brails\b",
+        r"\bexpress(\.js)?\b",
+        r"\bnest\.?js\b",
+        r"\bspring\b",
+        r"\bmicroservices?\b",
+        r"\bback[- ]?end\b",
+    ],
+    "infra": [
+        r"\bdocker\b",
+        r"\bci\s?/\s?cd\b",
+        r"\bterraform\b",
+        r"\baws\b",
+        r"\bgithub actions\b",
+        r"\bcloud\b",
+        r"\bgcp\b",
+    ],
     "data": [r"\bpandas\b", r"\bnumpy\b", r"\bjupyter\b", r"\betl\b", r"data pipeline"],
 }
-_CATEGORY_RES = {cat: [re.compile(p, re.IGNORECASE) for p in pats] for cat, pats in CATEGORY_KEYWORDS.items()}
-CATEGORY_POINTS = {"languages": 15, "frontend": 10, "backend": 10, "infra": 5, "data": 5}
+_CATEGORY_RES = {
+    cat: [re.compile(p, re.IGNORECASE) for p in pats]
+    for cat, pats in CATEGORY_KEYWORDS.items()
+}
+CATEGORY_POINTS = {
+    "languages": 15,
+    "frontend": 10,
+    "backend": 10,
+    "infra": 5,
+    "data": 5,
+}
 BASE_SCORE = 40
 
 # A primary language the resume doesn't have and that isn't a transferable
@@ -144,14 +191,18 @@ STACK_MISMATCH_SIGNALS = [
     ("C#/.NET", r"c#|\.net\b"),
     ("Rust", r"\brust\b"),
 ]
-_MISMATCH_RES = [(label, re.compile(p, re.IGNORECASE)) for label, p in STACK_MISMATCH_SIGNALS]
+_MISMATCH_RES = [
+    (label, re.compile(p, re.IGNORECASE)) for label, p in STACK_MISMATCH_SIGNALS
+]
 _MISMATCH_ORDER = [label for label, _ in STACK_MISMATCH_SIGNALS]
 
 # A mismatch language listed as one option among languages the resume DOES
 # have ("a compiled language (C++, Java, etc)", "Java, Go or Python") is an
 # alternatives list, not a primary-stack requirement. Each mention is checked
 # against a window of text around it.
-RESUME_LANGUAGE_RE = re.compile(r"\bpython\b|\btypescript\b|\bjavascript\b|\bjava\b(?!script)", re.IGNORECASE)
+RESUME_LANGUAGE_RE = re.compile(
+    r"\bpython\b|\btypescript\b|\bjavascript\b|\bjava\b(?!script)", re.IGNORECASE
+)
 ALTERNATIVES_WINDOW = 60
 
 # "staff" alone means over-leveled (Staff Engineer), but "Member of Technical
@@ -164,7 +215,10 @@ SENIORITY_PATTERNS = [
     ("junior", r"junior|\bjr\.?\b|entry.?level|new grad"),
 ]
 
-DOMAIN_BONUS_RE = re.compile(r"biotech|therapeutics|biosciences|genomics|life sciences|pharmaceutical", re.IGNORECASE)
+DOMAIN_BONUS_RE = re.compile(
+    r"biotech|therapeutics|biosciences|genomics|life sciences|pharmaceutical",
+    re.IGNORECASE,
+)
 
 # Stage-1 gate: postings at/above this keyword score (and not over-leveled)
 # go on to Stage 2. 55 lets through any posting that names one of the
@@ -219,7 +273,9 @@ TAGS = [
     ("django", "Django", r"\bdjango\b"),
     ("flask", "Flask", r"\bflask\b"),
 ]
-TAG_PATTERNS = [(slug, label, re.compile(pattern, re.IGNORECASE)) for slug, label, pattern in TAGS]
+TAG_PATTERNS = [
+    (slug, label, re.compile(pattern, re.IGNORECASE)) for slug, label, pattern in TAGS
+]
 _TAG_ORDER = [slug for slug, _, _ in TAGS]
 
 # ---------------------------------------------------------------------------
@@ -248,7 +304,9 @@ _AI_SKILL_RES = {k: re.compile(v, re.IGNORECASE) for k, v in AI_SKILLS.items()}
 
 
 def _categories(flat: str) -> list[str]:
-    return [cat for cat, res in _CATEGORY_RES.items() if any(r.search(flat) for r in res)]
+    return [
+        cat for cat, res in _CATEGORY_RES.items() if any(r.search(flat) for r in res)
+    ]
 
 
 def _mismatch_labels(flat: str) -> list[str]:
@@ -257,7 +315,9 @@ def _mismatch_labels(flat: str) -> list[str]:
     labels = []
     for label, regex in _MISMATCH_RES:
         for m in regex.finditer(flat):
-            window = flat[max(0, m.start() - ALTERNATIVES_WINDOW): m.end() + ALTERNATIVES_WINDOW]
+            window = flat[
+                max(0, m.start() - ALTERNATIVES_WINDOW) : m.end() + ALTERNATIVES_WINDOW
+            ]
             if not RESUME_LANGUAGE_RE.search(window):
                 labels.append(label)
                 break
@@ -340,8 +400,12 @@ def stage1_score(title: str, desc) -> tuple[int, str]:
     matched = [c for c in CATEGORY_KEYWORDS if c in cats]
     gaps = [c for c in CATEGORY_KEYWORDS if c not in cats]
 
-    mismatch_found = set(_mismatch_labels(title)) | set(facts.features.get("mismatch", []))
-    mismatch = next((label for label in _MISMATCH_ORDER if label in mismatch_found), None)
+    mismatch_found = set(_mismatch_labels(title)) | set(
+        facts.features.get("mismatch", [])
+    )
+    mismatch = next(
+        (label for label in _MISMATCH_ORDER if label in mismatch_found), None
+    )
 
     seniority = classify_seniority(title)
     domain_bonus = bool(DOMAIN_BONUS_RE.search(title)) or facts.domain_signal
@@ -362,7 +426,9 @@ def stage1_score(title: str, desc) -> tuple[int, str]:
     if mismatch:
         notes_parts.append(f"stack mismatch: {mismatch}")
     if seniority == "over":
-        notes_parts.append("over-leveled (Staff/Principal/Founding/Tech Lead-type role vs ~4-5 YOE)")
+        notes_parts.append(
+            "over-leveled (Staff/Principal/Founding/Tech Lead-type role vs ~4-5 YOE)"
+        )
     elif seniority == "senior":
         notes_parts.append("senior-leaning, included (no seniority penalty)")
     elif seniority == "junior":
@@ -370,7 +436,9 @@ def stage1_score(title: str, desc) -> tuple[int, str]:
     else:
         notes_parts.append("good seniority match (mid-level IC)")
     if domain_bonus:
-        notes_parts.append("domain bonus: biotech/life-sciences overlap with candidate background")
+        notes_parts.append(
+            "domain bonus: biotech/life-sciences overlap with candidate background"
+        )
 
     return score, "; ".join(notes_parts)
 

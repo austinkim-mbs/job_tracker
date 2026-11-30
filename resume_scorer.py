@@ -21,7 +21,9 @@ from pydantic import BaseModel, Field
 from config import ANTHROPIC_API_KEY, RESUME_PATH
 
 MODEL = "claude-sonnet-4-6"
-PROMPT_PATH = Path(__file__).resolve().parent / "tracker" / "prompts" / "fit_scorer_prompt.md"
+PROMPT_PATH = (
+    Path(__file__).resolve().parent / "tracker" / "prompts" / "fit_scorer_prompt.md"
+)
 PROMPT_VERSION = "stage2-v2"
 SCORER_VERSION = f"{PROMPT_VERSION}:{MODEL}"
 
@@ -34,18 +36,32 @@ client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
 
 
 class PostingScore(BaseModel):
-    reasoning: str = Field(description="Work through role type, stack (direct/transferable/missing), seniority and hard constraints before choosing any number.")
+    reasoning: str = Field(
+        description="Work through role type, stack (direct/transferable/missing), seniority and hard constraints before choosing any number."
+    )
     role_type: Literal["software", "hardware", "hybrid", "other"]
-    ats_score: int = Field(description="0-100 literal keyword overlap, exact terms only.")
-    recruiter_fit_score: int = Field(description="0-100 calibrated recruiter read; see bands.")
-    desirability_score: int = Field(description="0-100 appeal of the role itself; independent of fit.")
+    ats_score: int = Field(
+        description="0-100 literal keyword overlap, exact terms only."
+    )
+    recruiter_fit_score: int = Field(
+        description="0-100 calibrated recruiter read; see bands."
+    )
+    desirability_score: int = Field(
+        description="0-100 appeal of the role itself; independent of fit."
+    )
     seniority_fit: Literal["strong", "moderate", "weak"]
     matched_skills: list[str]
-    transferable_skills: list[str] = Field(description="JD stack items missing verbatim but covered by equivalent resume experience.")
+    transferable_skills: list[str] = Field(
+        description="JD stack items missing verbatim but covered by equivalent resume experience."
+    )
     missing_skills: list[str] = Field(description="Real, non-transferable gaps.")
-    hard_constraints: list[str] = Field(description="Location/clearance/citizenship/degree/YOE requirements and whether met, unmet or unknown.")
+    hard_constraints: list[str] = Field(
+        description="Location/clearance/citizenship/degree/YOE requirements and whether met, unmet or unknown."
+    )
     desirability_notes: str
-    fit_notes: str = Field(description="2-4 sentences: bottom line, main strength, main gap or knockout risk.")
+    fit_notes: str = Field(
+        description="2-4 sentences: bottom line, main strength, main gap or knockout risk."
+    )
     confidence: Literal["high", "medium", "low"]
 
 
@@ -89,8 +105,14 @@ class ResumeScorer:
         self._load_resume()
         return self._resume_text
 
-    def score(self, job_description: str, title: str = "", location: str = "",
-              company: str = "", comp: str = "") -> dict:
+    def score(
+        self,
+        job_description: str,
+        title: str = "",
+        location: str = "",
+        company: str = "",
+        comp: str = "",
+    ) -> dict:
         """
         Calibrated Stage-2 score of the resume against one posting. The rubric
         and resume sit in a cached system prompt; only the posting changes
@@ -107,25 +129,40 @@ class ResumeScorer:
             + f"\n\n## Candidate resume\n{self._resume_text}"
         )
         header = "\n".join(
-            f"{label}: {value}" for label, value in
-            [("Company", company), ("Title", title), ("Location", location), ("Posted compensation", comp)]
+            f"{label}: {value}"
+            for label, value in [
+                ("Company", company),
+                ("Title", title),
+                ("Location", location),
+                ("Posted compensation", comp),
+            ]
             if value
         )
-        user_text = f"{header}\n\nJob description:\n{clean_job_text(job_description)}".strip()
+        user_text = (
+            f"{header}\n\nJob description:\n{clean_job_text(job_description)}".strip()
+        )
 
         response = client.messages.parse(
             model=MODEL,
             max_tokens=16000,
             thinking={"type": "adaptive"},
             output_config={"effort": "medium"},
-            system=[{"type": "text", "text": system_text, "cache_control": {"type": "ephemeral"}}],
+            system=[
+                {
+                    "type": "text",
+                    "text": system_text,
+                    "cache_control": {"type": "ephemeral"},
+                }
+            ],
             messages=[{"role": "user", "content": user_text}],
             output_format=PostingScore,
         )
         if response.stop_reason == "refusal":
             raise RuntimeError(f"scoring refused (request {response._request_id})")
         if response.parsed_output is None:
-            raise RuntimeError(f"no parsable score (stop_reason={response.stop_reason}, request {response._request_id})")
+            raise RuntimeError(
+                f"no parsable score (stop_reason={response.stop_reason}, request {response._request_id})"
+            )
 
         data = response.parsed_output.model_dump()
         for key in ("ats_score", "recruiter_fit_score", "desirability_score"):
@@ -141,13 +178,20 @@ class ResumeScorer:
         """Score a tracker.models.Posting and (by default) write the results
         onto it so the SWE market dashboard's ATS/Fit columns populate."""
         comp = ""
-        if posting.lowest_comp and posting.avg_comp and posting.lowest_comp != posting.avg_comp:
+        if (
+            posting.lowest_comp
+            and posting.avg_comp
+            and posting.lowest_comp != posting.avg_comp
+        ):
             comp = f"${posting.lowest_comp:,}+ (midpoint ${posting.avg_comp:,})"
         elif posting.avg_comp:
             comp = f"${posting.avg_comp:,}"
         result = self.score(
-            posting.description_text, title=posting.title, location=posting.location,
-            company=posting.company.name or posting.company.slug, comp=comp,
+            posting.description_text,
+            title=posting.title,
+            location=posting.location,
+            company=posting.company.name or posting.company.slug,
+            comp=comp,
         )
         if save:
             posting.ats_score = result["ats_score"]
@@ -156,24 +200,33 @@ class ResumeScorer:
             posting.role_type = result["role_type"]
             posting.fit_notes = format_fit_notes(result)
             posting.fit_scorer_version = SCORER_VERSION
-            posting.save(update_fields=[
-                "ats_score", "recruiter_fit_score", "desirability_score",
-                "role_type", "fit_notes", "fit_scorer_version",
-            ])
+            posting.save(
+                update_fields=[
+                    "ats_score",
+                    "recruiter_fit_score",
+                    "desirability_score",
+                    "role_type",
+                    "fit_notes",
+                    "fit_scorer_version",
+                ]
+            )
         return result
 
 
 def format_fit_notes(r: dict) -> str:
     def items(xs):
         return ", ".join(xs) if xs else "none"
-    return "\n".join([
-        f"[{r['tier']}] Fit {r['recruiter_fit_score']} | ATS {r['ats_score']} | "
-        f"Desirability {r['desirability_score']} | seniority {r['seniority_fit']} | "
-        f"confidence {r['confidence']} | {SCORER_VERSION}",
-        r["fit_notes"],
-        f"Matched: {items(r['matched_skills'])}",
-        f"Transferable: {items(r['transferable_skills'])}",
-        f"Missing: {items(r['missing_skills'])}",
-        f"Constraints: {items(r['hard_constraints'])}",
-        f"Desirability: {r['desirability_notes']}",
-    ])
+
+    return "\n".join(
+        [
+            f"[{r['tier']}] Fit {r['recruiter_fit_score']} | ATS {r['ats_score']} | "
+            f"Desirability {r['desirability_score']} | seniority {r['seniority_fit']} | "
+            f"confidence {r['confidence']} | {SCORER_VERSION}",
+            r["fit_notes"],
+            f"Matched: {items(r['matched_skills'])}",
+            f"Transferable: {items(r['transferable_skills'])}",
+            f"Missing: {items(r['missing_skills'])}",
+            f"Constraints: {items(r['hard_constraints'])}",
+            f"Desirability: {r['desirability_notes']}",
+        ]
+    )

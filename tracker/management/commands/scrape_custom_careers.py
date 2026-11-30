@@ -48,7 +48,8 @@ import time
 import requests
 from django.core.management.base import BaseCommand
 from django.db.utils import OperationalError
-from playwright.sync_api import Error as PlaywrightError, sync_playwright
+from playwright.sync_api import Error as PlaywrightError
+from playwright.sync_api import sync_playwright
 
 from comp_parser import parse_comp_range
 from config import CRAWLER_USER_AGENT as USER_AGENT
@@ -90,13 +91,24 @@ EXTRACT_JS = """
 # Not exhaustive (e.g. <company>.workable.com custom subdomains aren't
 # covered) -- a miss here just falls through to the generic heuristic below.
 ATS_EMBED_PATTERNS = [
-    ("greenhouse", re.compile(r"(?:boards|job-boards)\.greenhouse\.io/([a-zA-Z0-9_-]+)")),
+    (
+        "greenhouse",
+        re.compile(r"(?:boards|job-boards)\.greenhouse\.io/([a-zA-Z0-9_-]+)"),
+    ),
     ("greenhouse", re.compile(r"greenhouse\.io/embed/job_board\?for=([a-zA-Z0-9_-]+)")),
     ("lever", re.compile(r"jobs\.(?:eu\.)?lever\.co/([a-zA-Z0-9_-]+)")),
     ("ashby", re.compile(r"jobs\.ashbyhq\.com/([a-zA-Z0-9_-]+)")),
     ("ashby", re.compile(r"api\.ashbyhq\.com/posting-api/job-board/([a-zA-Z0-9_-]+)")),
-    ("smartrecruiters", re.compile(r"(?:careers|jobs)\.smartrecruiters\.com/([a-zA-Z0-9_-]+)")),
-    ("workable", re.compile(r"apply\.workable\.com/(?:api/v\d+/widget/accounts/)?([a-zA-Z0-9_-]+)")),
+    (
+        "smartrecruiters",
+        re.compile(r"(?:careers|jobs)\.smartrecruiters\.com/([a-zA-Z0-9_-]+)"),
+    ),
+    (
+        "workable",
+        re.compile(
+            r"apply\.workable\.com/(?:api/v\d+/widget/accounts/)?([a-zA-Z0-9_-]+)"
+        ),
+    ),
 ]
 
 # Link text that's almost never a job title -- filters out obvious nav/
@@ -113,9 +125,26 @@ NAV_TEXT_RE = re.compile(
 # Common non-job slugs that otherwise satisfy the path-shape regex below
 # (e.g. "/careers/students" or "/careers/life-at-company").
 NAV_SLUG_BLOCKLIST = {
-    "apply", "faq", "benefits", "culture", "diversity", "life", "students",
-    "interns", "internships", "alumni", "team", "about", "contact", "login",
-    "signin", "signup", "life-at-company", "why-us", "our-culture", "perks",
+    "apply",
+    "faq",
+    "benefits",
+    "culture",
+    "diversity",
+    "life",
+    "students",
+    "interns",
+    "internships",
+    "alumni",
+    "team",
+    "about",
+    "contact",
+    "login",
+    "signin",
+    "signup",
+    "life-at-company",
+    "why-us",
+    "our-culture",
+    "perks",
 }
 
 # A job-posting URL under a careers-ish path, with a slug-shaped trailing
@@ -191,11 +220,16 @@ def extract_job_links(links):
             continue
         # Marketing copy like "For Developers" or "Built for Engineers"
         # satisfies JOB_TITLE_TEXT_RE's [word]+role-noun shape too.
-        if text and re.match(r"^(built |made |designed |perfect )?for\s+\w", text, re.I):
+        if text and re.match(
+            r"^(built |made |designed |perfect )?for\s+\w", text, re.I
+        ):
             continue
 
         path_match = JOB_PATH_RE.search(href)
-        if path_match and path_match.group(1).lower().replace("-", "") in NAV_SLUG_BLOCKLIST:
+        if (
+            path_match
+            and path_match.group(1).lower().replace("-", "") in NAV_SLUG_BLOCKLIST
+        ):
             path_match = None
         title_match = JOB_TITLE_TEXT_RE.search(text) if text else None
         if not path_match and not title_match:
@@ -210,7 +244,9 @@ def extract_job_links(links):
         # this is actually a list of multiple postings concatenated, not a
         # title+badges card for one).
         last_line = link.get("lastLine", "")
-        location = last_line if last_line and not JOB_TITLE_TEXT_RE.search(last_line) else ""
+        location = (
+            last_line if last_line and not JOB_TITLE_TEXT_RE.search(last_line) else ""
+        )
         out.append({"title": title, "url": href, "location": location})
     return out
 
@@ -219,20 +255,35 @@ class Command(BaseCommand):
     help = "Scrape job listings off located custom careers pages (no LLM) and save them as Postings, in batches."
 
     def add_arguments(self, parser):
-        parser.add_argument("--in", dest="in_path", default="unmatched_companies_careers.csv")
+        parser.add_argument(
+            "--in", dest="in_path", default="unmatched_companies_careers.csv"
+        )
         parser.add_argument("--out", default="scrape_custom_careers_log.csv")
         parser.add_argument("--limit", type=int, default=None)
         parser.add_argument("--batch-size", type=int, default=50)
-        parser.add_argument("--rps", type=float, default=1.0, help="page-load rate (default: 1/s)")
-        parser.add_argument("--timeout", type=float, default=20, help="page load timeout in seconds (default: 20)")
+        parser.add_argument(
+            "--rps", type=float, default=1.0, help="page-load rate (default: 1/s)"
+        )
+        parser.add_argument(
+            "--timeout",
+            type=float,
+            default=20,
+            help="page load timeout in seconds (default: 20)",
+        )
 
     def handle(self, *args, **options):
         in_path = options["in_path"]
         if not os.path.exists(in_path):
-            self.stderr.write(f"{in_path} not found -- run locate_custom_careers first.")
+            self.stderr.write(
+                f"{in_path} not found -- run locate_custom_careers first."
+            )
             return
         with open(in_path, newline="", encoding="utf-8") as f:
-            rows = [r for r in csv.DictReader(f) if r["status"] == "custom_career_page_found"]
+            rows = [
+                r
+                for r in csv.DictReader(f)
+                if r["status"] == "custom_career_page_found"
+            ]
 
         seen_domains = set()
         targets = []
@@ -247,13 +298,17 @@ class Command(BaseCommand):
         if os.path.exists(out_path):
             with open(out_path, newline="", encoding="utf-8") as f:
                 already_done = {row["domain"] for row in csv.DictReader(f)}
-            self.stdout.write(f"Resuming: {len(already_done)} domains already logged in {out_path}")
+            self.stdout.write(
+                f"Resuming: {len(already_done)} domains already logged in {out_path}"
+            )
 
         remaining = [r for r in targets if r["domain"] not in already_done]
         if options["limit"]:
             remaining = remaining[: options["limit"]]
 
-        self.stdout.write(f"{len(targets)} distinct careers pages found; {len(remaining)} left to scrape.")
+        self.stdout.write(
+            f"{len(targets)} distinct careers pages found; {len(remaining)} left to scrape."
+        )
         if not remaining:
             return
 
@@ -273,7 +328,7 @@ class Command(BaseCommand):
         start = time.monotonic()
 
         for batch_start in range(0, len(remaining), batch_size):
-            batch = remaining[batch_start: batch_start + batch_size]
+            batch = remaining[batch_start : batch_start + batch_size]
             batch_num = batch_start // batch_size + 1
             self.stdout.write(f"\n--- batch {batch_num}: {len(batch)} domains ---")
             sys.stdout.flush()
@@ -289,8 +344,12 @@ class Command(BaseCommand):
                     status, notes, page_data = "ok", "", None
                     page = context.new_page()
                     try:
-                        page.goto(url, timeout=timeout_ms, wait_until="domcontentloaded")
-                        page.wait_for_timeout(1000)  # let client-rendered listings (React/etc.) mount
+                        page.goto(
+                            url, timeout=timeout_ms, wait_until="domcontentloaded"
+                        )
+                        page.wait_for_timeout(
+                            1000
+                        )  # let client-rendered listings (React/etc.) mount
                         page_data = page.evaluate(EXTRACT_JS)
                     except PlaywrightError as e:
                         status, notes = "load_error", str(e).splitlines()[0]
@@ -316,17 +375,26 @@ class Command(BaseCommand):
                         else:
                             platform_used = ats_platform
                             company, _ = Company.objects.get_or_create(
-                                ats_platform=ats_platform, slug__iexact=ats_slug, defaults={"slug": ats_slug, "name": name},
+                                ats_platform=ats_platform,
+                                slug__iexact=ats_slug,
+                                defaults={"slug": ats_slug, "name": name},
                             )
                             for p in ats_postings:
                                 if not p["url"] or not p["title"]:
                                     continue
-                                avg_comp, lowest_comp = parse_comp_range(p["description"])
+                                avg_comp, lowest_comp = parse_comp_range(
+                                    p["description"]
+                                )
                                 upsert_with_retry(
-                                    company=company, title=p["title"], url=p["url"],
-                                    location=p["location"], description=p["description"],
-                                    avg_comp=avg_comp, lowest_comp=lowest_comp,
-                                    posted_at=p.get("posted_at"), workplace_type=p.get("workplace_type", ""),
+                                    company=company,
+                                    title=p["title"],
+                                    url=p["url"],
+                                    location=p["location"],
+                                    description=p["description"],
+                                    avg_comp=avg_comp,
+                                    lowest_comp=lowest_comp,
+                                    posted_at=p.get("posted_at"),
+                                    workplace_type=p.get("workplace_type", ""),
                                     locations=p.get("locations"),
                                 )
                             n_found = len(ats_postings)
@@ -335,14 +403,22 @@ class Command(BaseCommand):
                         platform_used = "custom"
                         job_links = extract_job_links(page_data["links"])
                         company, _ = Company.objects.get_or_create(
-                            ats_platform="custom", slug__iexact=domain, defaults={"slug": domain, "name": name},
+                            ats_platform="custom",
+                            slug__iexact=domain,
+                            defaults={"slug": domain, "name": name},
                         )
                         for p in job_links:
                             location = p.get("location", "")
                             upsert_with_retry(
-                                company=company, title=p["title"], url=p["url"],
-                                location=location, description="", avg_comp=None, lowest_comp=None,
-                                workplace_type="", locations=single_location(location),
+                                company=company,
+                                title=p["title"],
+                                url=p["url"],
+                                location=location,
+                                description="",
+                                avg_comp=None,
+                                lowest_comp=None,
+                                workplace_type="",
+                                locations=single_location(location),
                             )
                         n_found = len(job_links)
 
@@ -350,18 +426,32 @@ class Command(BaseCommand):
                 if platform_used and platform_used != "custom":
                     total_via_ats += n_found
 
-                writer.writerow({
-                    "domain": domain, "careers_url": url, "status": status,
-                    "platform": platform_used, "postings_found": n_found, "notes": notes,
-                })
+                writer.writerow(
+                    {
+                        "domain": domain,
+                        "careers_url": url,
+                        "status": status,
+                        "platform": platform_used,
+                        "postings_found": n_found,
+                        "notes": notes,
+                    }
+                )
                 out_file.flush()
 
                 idx = batch_start + i
                 if status == "ok":
-                    tag = f"[{platform_used}]" if platform_used else "[no form/links found]"
-                    self.stdout.write(f"[{idx}/{len(remaining)}] {name} {tag}: {n_found} posting(s)")
+                    tag = (
+                        f"[{platform_used}]"
+                        if platform_used
+                        else "[no form/links found]"
+                    )
+                    self.stdout.write(
+                        f"[{idx}/{len(remaining)}] {name} {tag}: {n_found} posting(s)"
+                    )
                 else:
-                    self.stdout.write(f"[{idx}/{len(remaining)}] {name}: {status} ({notes})")
+                    self.stdout.write(
+                        f"[{idx}/{len(remaining)}] {name}: {status} ({notes})"
+                    )
                 sys.stdout.flush()
 
         out_file.close()

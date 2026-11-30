@@ -17,7 +17,9 @@ class Command(BaseCommand):
             qs = qs.filter(ats_platform=options["platform"])
 
         bad = [c for c in qs if is_garbage_slug(c.slug)]
-        self.stdout.write(f"Found {len(bad)} garbage-looking companies out of {qs.count()}")
+        self.stdout.write(
+            f"Found {len(bad)} garbage-looking companies out of {qs.count()}"
+        )
         for c in bad[:20]:
             self.stdout.write(f"  [{c.ats_platform}] {c.slug[:80]!r}")
         if len(bad) > 20:

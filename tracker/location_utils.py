@@ -19,22 +19,63 @@ import re
 from dataclasses import dataclass
 
 US_STATES = {
-    "alabama": "AL", "alaska": "AK", "arizona": "AZ", "arkansas": "AR", "california": "CA",
-    "colorado": "CO", "connecticut": "CT", "delaware": "DE", "florida": "FL", "georgia": "GA",
-    "hawaii": "HI", "idaho": "ID", "illinois": "IL", "indiana": "IN", "iowa": "IA",
-    "kansas": "KS", "kentucky": "KY", "louisiana": "LA", "maine": "ME", "maryland": "MD",
-    "massachusetts": "MA", "michigan": "MI", "minnesota": "MN", "mississippi": "MS",
-    "missouri": "MO", "montana": "MT", "nebraska": "NE", "nevada": "NV",
-    "new hampshire": "NH", "new jersey": "NJ", "new mexico": "NM", "new york": "NY",
-    "north carolina": "NC", "north dakota": "ND", "ohio": "OH", "oklahoma": "OK",
-    "oregon": "OR", "pennsylvania": "PA", "rhode island": "RI", "south carolina": "SC",
-    "south dakota": "SD", "tennessee": "TN", "texas": "TX", "utah": "UT", "vermont": "VT",
-    "virginia": "VA", "washington": "WA", "west virginia": "WV", "wisconsin": "WI",
-    "wyoming": "WY", "district of columbia": "DC",
+    "alabama": "AL",
+    "alaska": "AK",
+    "arizona": "AZ",
+    "arkansas": "AR",
+    "california": "CA",
+    "colorado": "CO",
+    "connecticut": "CT",
+    "delaware": "DE",
+    "florida": "FL",
+    "georgia": "GA",
+    "hawaii": "HI",
+    "idaho": "ID",
+    "illinois": "IL",
+    "indiana": "IN",
+    "iowa": "IA",
+    "kansas": "KS",
+    "kentucky": "KY",
+    "louisiana": "LA",
+    "maine": "ME",
+    "maryland": "MD",
+    "massachusetts": "MA",
+    "michigan": "MI",
+    "minnesota": "MN",
+    "mississippi": "MS",
+    "missouri": "MO",
+    "montana": "MT",
+    "nebraska": "NE",
+    "nevada": "NV",
+    "new hampshire": "NH",
+    "new jersey": "NJ",
+    "new mexico": "NM",
+    "new york": "NY",
+    "north carolina": "NC",
+    "north dakota": "ND",
+    "ohio": "OH",
+    "oklahoma": "OK",
+    "oregon": "OR",
+    "pennsylvania": "PA",
+    "rhode island": "RI",
+    "south carolina": "SC",
+    "south dakota": "SD",
+    "tennessee": "TN",
+    "texas": "TX",
+    "utah": "UT",
+    "vermont": "VT",
+    "virginia": "VA",
+    "washington": "WA",
+    "west virginia": "WV",
+    "wisconsin": "WI",
+    "wyoming": "WY",
+    "district of columbia": "DC",
 }
 STATE_ABBRS = sorted(set(US_STATES.values()))
 STATE_ABBR_RE = re.compile(r",\s*(" + "|".join(STATE_ABBRS) + r")\b(?!\.)")
-STATE_NAME_RE = re.compile(r"\b(" + "|".join(re.escape(n) for n in US_STATES) + r")\b", re.IGNORECASE)
+STATE_NAME_RE = re.compile(
+    r"\b(" + "|".join(re.escape(n) for n in US_STATES) + r")\b", re.IGNORECASE
+)
 # No trailing \b after the optional dot: \b requires a word/non-word
 # transition, but a literal "." is itself non-word, so "\b" fails right
 # after it whenever followed by another non-word char (space, end-of-string)
@@ -53,13 +94,19 @@ BARE_REMOTE_RE = re.compile(r"^\s*remote\s*$", re.IGNORECASE)
 # Bare workplace-type descriptors carry zero geographic signal -- treat like
 # BARE_REMOTE (auto-accept as region "unknown", not "confusing": a human
 # reviewing "Hybrid" alone has nothing more to go on either).
-BARE_WORKPLACE_TYPE_RE = re.compile(r"^\s*(hybrid|on-?site|in-?office|remote)\s*$", re.IGNORECASE)
+BARE_WORKPLACE_TYPE_RE = re.compile(
+    r"^\s*(hybrid|on-?site|in-?office|remote)\s*$", re.IGNORECASE
+)
 # Bare continent/multi-country region words. EMEA/APAC/LATAM span more than
 # one of our buckets (EMEA includes the Middle East and Africa, not just
 # Europe) so they resolve to "other", not "europe" -- mapping EMEA to Europe
 # would be a real misclassification, not just an imprecise one.
-OTHER_REGION_WORD_RE = re.compile(r"\b(emea|apac|latam|north america|latin america|\basia\b)\b", re.IGNORECASE)
-GLOBAL_REMOTE_RE = re.compile(r"\b(global|anywhere|world.?wide|remoto)\b", re.IGNORECASE)
+OTHER_REGION_WORD_RE = re.compile(
+    r"\b(emea|apac|latam|north america|latin america|\basia\b)\b", re.IGNORECASE
+)
+GLOBAL_REMOTE_RE = re.compile(
+    r"\b(global|anywhere|world.?wide|remoto)\b", re.IGNORECASE
+)
 EUROPE_REGION_WORD_RE = re.compile(r"\b(europe|european union)\b", re.IGNORECASE)
 # Unambiguous-in-context US-only phrase with no single city/state token to
 # match against -- "Bay Area" always means the SF Bay Area on a US tech
@@ -70,81 +117,184 @@ US_REGION_PHRASE_RE = re.compile(r"\bbay area\b", re.IGNORECASE)
 # ambiguous with a well-known foreign city (Cambridge/Portland/Birmingham UK)
 # since there's no country context in a bare city string to disambiguate.
 US_CITIES = {
-    "san francisco": ("San Francisco", "CA"), "sf": ("San Francisco", "CA"),
-    "south san francisco": ("South San Francisco", "CA"), "palo alto": ("Palo Alto", "CA"),
-    "mountain view": ("Mountain View", "CA"), "sunnyvale": ("Sunnyvale", "CA"),
-    "cupertino": ("Cupertino", "CA"), "menlo park": ("Menlo Park", "CA"),
-    "redwood city": ("Redwood City", "CA"), "san mateo": ("San Mateo", "CA"),
-    "santa clara": ("Santa Clara", "CA"), "fremont": ("Fremont", "CA"),
-    "berkeley": ("Berkeley", "CA"), "oakland": ("Oakland", "CA"), "emeryville": ("Emeryville", "CA"),
-    "burlingame": ("Burlingame", "CA"), "san jose": ("San Jose", "CA"),
-    "los angeles": ("Los Angeles", "CA"), "san diego": ("San Diego", "CA"),
-    "sacramento": ("Sacramento", "CA"), "irvine": ("Irvine", "CA"), "pasadena": ("Pasadena", "CA"),
-    "santa monica": ("Santa Monica", "CA"), "santa barbara": ("Santa Barbara", "CA"),
-    "seattle": ("Seattle", "WA"), "bellevue": ("Bellevue", "WA"),
-    "chicago": ("Chicago", "IL"), "boston": ("Boston", "MA"), "somerville": ("Somerville", "MA"),
-    "austin": ("Austin", "TX"), "dallas": ("Dallas", "TX"), "houston": ("Houston", "TX"),
-    "san antonio": ("San Antonio", "TX"), "plano": ("Plano", "TX"),
-    "denver": ("Denver", "CO"), "boulder": ("Boulder", "CO"), "atlanta": ("Atlanta", "GA"),
-    "miami": ("Miami", "FL"), "orlando": ("Orlando", "FL"), "tampa": ("Tampa", "FL"),
-    "nashville": ("Nashville", "TN"), "phoenix": ("Phoenix", "AZ"), "scottsdale": ("Scottsdale", "AZ"),
-    "philadelphia": ("Philadelphia", "PA"), "pittsburgh": ("Pittsburgh", "PA"),
-    "detroit": ("Detroit", "MI"), "ann arbor": ("Ann Arbor", "MI"),
-    "minneapolis": ("Minneapolis", "MN"), "st. louis": ("St. Louis", "MO"),
-    "saint louis": ("St. Louis", "MO"), "kansas city": ("Kansas City", "MO"),
-    "cincinnati": ("Cincinnati", "OH"), "columbus": ("Columbus", "OH"), "cleveland": ("Cleveland", "OH"),
-    "milwaukee": ("Milwaukee", "WI"), "las vegas": ("Las Vegas", "NV"),
-    "salt lake city": ("Salt Lake City", "UT"), "charlotte": ("Charlotte", "NC"),
-    "raleigh": ("Raleigh", "NC"), "durham": ("Durham", "NC"), "new orleans": ("New Orleans", "LA"),
-    "baltimore": ("Baltimore", "MD"), "brooklyn": ("Brooklyn", "NY"), "manhattan": ("Manhattan", "NY"),
-    "bronx": ("Bronx", "NY"), "queens": ("Queens", "NY"), "staten island": ("Staten Island", "NY"),
-    "nyc": ("New York City", "NY"), "new york city": ("New York City", "NY"),
+    "san francisco": ("San Francisco", "CA"),
+    "sf": ("San Francisco", "CA"),
+    "south san francisco": ("South San Francisco", "CA"),
+    "palo alto": ("Palo Alto", "CA"),
+    "mountain view": ("Mountain View", "CA"),
+    "sunnyvale": ("Sunnyvale", "CA"),
+    "cupertino": ("Cupertino", "CA"),
+    "menlo park": ("Menlo Park", "CA"),
+    "redwood city": ("Redwood City", "CA"),
+    "san mateo": ("San Mateo", "CA"),
+    "santa clara": ("Santa Clara", "CA"),
+    "fremont": ("Fremont", "CA"),
+    "berkeley": ("Berkeley", "CA"),
+    "oakland": ("Oakland", "CA"),
+    "emeryville": ("Emeryville", "CA"),
+    "burlingame": ("Burlingame", "CA"),
+    "san jose": ("San Jose", "CA"),
+    "los angeles": ("Los Angeles", "CA"),
+    "san diego": ("San Diego", "CA"),
+    "sacramento": ("Sacramento", "CA"),
+    "irvine": ("Irvine", "CA"),
+    "pasadena": ("Pasadena", "CA"),
+    "santa monica": ("Santa Monica", "CA"),
+    "santa barbara": ("Santa Barbara", "CA"),
+    "seattle": ("Seattle", "WA"),
+    "bellevue": ("Bellevue", "WA"),
+    "chicago": ("Chicago", "IL"),
+    "boston": ("Boston", "MA"),
+    "somerville": ("Somerville", "MA"),
+    "austin": ("Austin", "TX"),
+    "dallas": ("Dallas", "TX"),
+    "houston": ("Houston", "TX"),
+    "san antonio": ("San Antonio", "TX"),
+    "plano": ("Plano", "TX"),
+    "denver": ("Denver", "CO"),
+    "boulder": ("Boulder", "CO"),
+    "atlanta": ("Atlanta", "GA"),
+    "miami": ("Miami", "FL"),
+    "orlando": ("Orlando", "FL"),
+    "tampa": ("Tampa", "FL"),
+    "nashville": ("Nashville", "TN"),
+    "phoenix": ("Phoenix", "AZ"),
+    "scottsdale": ("Scottsdale", "AZ"),
+    "philadelphia": ("Philadelphia", "PA"),
+    "pittsburgh": ("Pittsburgh", "PA"),
+    "detroit": ("Detroit", "MI"),
+    "ann arbor": ("Ann Arbor", "MI"),
+    "minneapolis": ("Minneapolis", "MN"),
+    "st. louis": ("St. Louis", "MO"),
+    "saint louis": ("St. Louis", "MO"),
+    "kansas city": ("Kansas City", "MO"),
+    "cincinnati": ("Cincinnati", "OH"),
+    "columbus": ("Columbus", "OH"),
+    "cleveland": ("Cleveland", "OH"),
+    "milwaukee": ("Milwaukee", "WI"),
+    "las vegas": ("Las Vegas", "NV"),
+    "salt lake city": ("Salt Lake City", "UT"),
+    "charlotte": ("Charlotte", "NC"),
+    "raleigh": ("Raleigh", "NC"),
+    "durham": ("Durham", "NC"),
+    "new orleans": ("New Orleans", "LA"),
+    "baltimore": ("Baltimore", "MD"),
+    "brooklyn": ("Brooklyn", "NY"),
+    "manhattan": ("Manhattan", "NY"),
+    "bronx": ("Bronx", "NY"),
+    "queens": ("Queens", "NY"),
+    "staten island": ("Staten Island", "NY"),
+    "nyc": ("New York City", "NY"),
+    "new york city": ("New York City", "NY"),
     "new york": ("New York City", "NY"),
-    "washington dc": ("Washington", "DC"), "washington, d.c.": ("Washington", "DC"),
-    "arlington": ("Arlington", "VA"), "reston": ("Reston", "VA"),
-    "jersey city": ("Jersey City", "NJ"), "hoboken": ("Hoboken", "NJ"),
-    "providence": ("Providence", "RI"), "portland, or": ("Portland", "OR"),
+    "washington dc": ("Washington", "DC"),
+    "washington, d.c.": ("Washington", "DC"),
+    "arlington": ("Arlington", "VA"),
+    "reston": ("Reston", "VA"),
+    "jersey city": ("Jersey City", "NJ"),
+    "hoboken": ("Hoboken", "NJ"),
+    "providence": ("Providence", "RI"),
+    "portland, or": ("Portland", "OR"),
 }
-MAJOR_CITY_RE = re.compile(r"\b(" + "|".join(re.escape(c) for c in sorted(US_CITIES, key=len, reverse=True)) + r")\b", re.IGNORECASE)
+MAJOR_CITY_RE = re.compile(
+    r"\b("
+    + "|".join(re.escape(c) for c in sorted(US_CITIES, key=len, reverse=True))
+    + r")\b",
+    re.IGNORECASE,
+)
 
 EUROPE_COUNTRIES = {
     # "wales" deliberately excluded -- collides with "New South Wales"
     # (Australia); "england"/"scotland"/"united kingdom"/"uk" cover the UK
     # signal without that collision risk.
-    "united kingdom": "UK", "uk": "UK", "england": "UK", "scotland": "UK",
-    "ireland": "Ireland", "germany": "Germany", "france": "France", "spain": "Spain",
-    "portugal": "Portugal", "italy": "Italy", "netherlands": "Netherlands",
-    "belgium": "Belgium", "switzerland": "Switzerland", "austria": "Austria",
-    "sweden": "Sweden", "norway": "Norway", "denmark": "Denmark", "finland": "Finland",
-    "poland": "Poland", "czech republic": "Czech Republic", "czechia": "Czech Republic",
-    "romania": "Romania", "greece": "Greece", "hungary": "Hungary", "serbia": "Serbia",
-    "croatia": "Croatia", "bulgaria": "Bulgaria", "slovakia": "Slovakia",
-    "estonia": "Estonia", "latvia": "Latvia", "lithuania": "Lithuania",
-    "ukraine": "Ukraine", "iceland": "Iceland", "luxembourg": "Luxembourg", "malta": "Malta",
-    "slovenia": "Slovenia", "cyprus": "Cyprus",
+    "united kingdom": "UK",
+    "uk": "UK",
+    "england": "UK",
+    "scotland": "UK",
+    "ireland": "Ireland",
+    "germany": "Germany",
+    "france": "France",
+    "spain": "Spain",
+    "portugal": "Portugal",
+    "italy": "Italy",
+    "netherlands": "Netherlands",
+    "belgium": "Belgium",
+    "switzerland": "Switzerland",
+    "austria": "Austria",
+    "sweden": "Sweden",
+    "norway": "Norway",
+    "denmark": "Denmark",
+    "finland": "Finland",
+    "poland": "Poland",
+    "czech republic": "Czech Republic",
+    "czechia": "Czech Republic",
+    "romania": "Romania",
+    "greece": "Greece",
+    "hungary": "Hungary",
+    "serbia": "Serbia",
+    "croatia": "Croatia",
+    "bulgaria": "Bulgaria",
+    "slovakia": "Slovakia",
+    "estonia": "Estonia",
+    "latvia": "Latvia",
+    "lithuania": "Lithuania",
+    "ukraine": "Ukraine",
+    "iceland": "Iceland",
+    "luxembourg": "Luxembourg",
+    "malta": "Malta",
+    "slovenia": "Slovenia",
+    "cyprus": "Cyprus",
 }
-EUROPE_COUNTRY_RE = re.compile(r"\b(" + "|".join(re.escape(c) for c in EUROPE_COUNTRIES) + r")\b", re.IGNORECASE)
+EUROPE_COUNTRY_RE = re.compile(
+    r"\b(" + "|".join(re.escape(c) for c in EUROPE_COUNTRIES) + r")\b", re.IGNORECASE
+)
 EUROPE_CITIES = {
-    "london": ("London", "UK"), "manchester": ("Manchester", "UK"), "edinburgh": ("Edinburgh", "UK"),
-    "birmingham, uk": ("Birmingham", "UK"), "dublin": ("Dublin", "Ireland"),
-    "berlin": ("Berlin", "Germany"), "munich": ("Munich", "Germany"), "hamburg": ("Hamburg", "Germany"),
-    "frankfurt": ("Frankfurt", "Germany"), "cologne": ("Cologne", "Germany"),
-    "paris": ("Paris", "France"), "lyon": ("Lyon", "France"),
-    "madrid": ("Madrid", "Spain"), "barcelona": ("Barcelona", "Spain"),
-    "lisbon": ("Lisbon", "Portugal"), "porto": ("Porto", "Portugal"),
-    "milan": ("Milan", "Italy"), "rome": ("Rome", "Italy"),
-    "amsterdam": ("Amsterdam", "Netherlands"), "rotterdam": ("Rotterdam", "Netherlands"),
-    "brussels": ("Brussels", "Belgium"), "zurich": ("Zurich", "Switzerland"),
-    "geneva": ("Geneva", "Switzerland"), "vienna": ("Vienna", "Austria"),
-    "stockholm": ("Stockholm", "Sweden"), "oslo": ("Oslo", "Norway"),
-    "copenhagen": ("Copenhagen", "Denmark"), "helsinki": ("Helsinki", "Finland"),
-    "warsaw": ("Warsaw", "Poland"), "krakow": ("Krakow", "Poland"), "prague": ("Prague", "Czech Republic"),
-    "bucharest": ("Bucharest", "Romania"), "athens": ("Athens", "Greece"),
-    "budapest": ("Budapest", "Hungary"), "reykjavik": ("Reykjavik", "Iceland"),
-    "vilnius": ("Vilnius", "Lithuania"), "bristol": ("Bristol", "UK"), "kyiv": ("Kyiv", "Ukraine"),
+    "london": ("London", "UK"),
+    "manchester": ("Manchester", "UK"),
+    "edinburgh": ("Edinburgh", "UK"),
+    "birmingham, uk": ("Birmingham", "UK"),
+    "dublin": ("Dublin", "Ireland"),
+    "berlin": ("Berlin", "Germany"),
+    "munich": ("Munich", "Germany"),
+    "hamburg": ("Hamburg", "Germany"),
+    "frankfurt": ("Frankfurt", "Germany"),
+    "cologne": ("Cologne", "Germany"),
+    "paris": ("Paris", "France"),
+    "lyon": ("Lyon", "France"),
+    "madrid": ("Madrid", "Spain"),
+    "barcelona": ("Barcelona", "Spain"),
+    "lisbon": ("Lisbon", "Portugal"),
+    "porto": ("Porto", "Portugal"),
+    "milan": ("Milan", "Italy"),
+    "rome": ("Rome", "Italy"),
+    "amsterdam": ("Amsterdam", "Netherlands"),
+    "rotterdam": ("Rotterdam", "Netherlands"),
+    "brussels": ("Brussels", "Belgium"),
+    "zurich": ("Zurich", "Switzerland"),
+    "geneva": ("Geneva", "Switzerland"),
+    "vienna": ("Vienna", "Austria"),
+    "stockholm": ("Stockholm", "Sweden"),
+    "oslo": ("Oslo", "Norway"),
+    "copenhagen": ("Copenhagen", "Denmark"),
+    "helsinki": ("Helsinki", "Finland"),
+    "warsaw": ("Warsaw", "Poland"),
+    "krakow": ("Krakow", "Poland"),
+    "prague": ("Prague", "Czech Republic"),
+    "bucharest": ("Bucharest", "Romania"),
+    "athens": ("Athens", "Greece"),
+    "budapest": ("Budapest", "Hungary"),
+    "reykjavik": ("Reykjavik", "Iceland"),
+    "vilnius": ("Vilnius", "Lithuania"),
+    "bristol": ("Bristol", "UK"),
+    "kyiv": ("Kyiv", "Ukraine"),
     "kiev": ("Kyiv", "Ukraine"),
 }
-EUROPE_CITY_RE = re.compile(r"\b(" + "|".join(re.escape(c) for c in sorted(EUROPE_CITIES, key=len, reverse=True)) + r")\b", re.IGNORECASE)
+EUROPE_CITY_RE = re.compile(
+    r"\b("
+    + "|".join(re.escape(c) for c in sorted(EUROPE_CITIES, key=len, reverse=True))
+    + r")\b",
+    re.IGNORECASE,
+)
 
 # Defensive: catch other-continent (non-US, non-Europe) signals so they don't
 # fall through to "unknown" and get misread as ambiguous-but-maybe-US/EU.
@@ -175,11 +325,15 @@ NON_INFORMATIVE_RE = re.compile(
 
 @dataclass
 class LocationClassification:
-    city: str | None       # canonical display name, or None if not resolved to a specific city
-    state: str              # state/region code, "" if not applicable
-    country: str            # best-guess country name, "" if unknown
-    region: str              # "us" | "europe" | "other" | "remote" | "unknown"
-    is_confident: bool       # False -> route to the "confusing" review file instead of trusting this
+    city: (
+        str | None
+    )  # canonical display name, or None if not resolved to a specific city
+    state: str  # state/region code, "" if not applicable
+    country: str  # best-guess country name, "" if unknown
+    region: str  # "us" | "europe" | "other" | "remote" | "unknown"
+    is_confident: (
+        bool  # False -> route to the "confusing" review file instead of trusting this
+    )
 
 
 def classify_location(location: str) -> LocationClassification:
@@ -200,8 +354,12 @@ def classify_location(location: str) -> LocationClassification:
     europe_city = EUROPE_CITY_RE.search(loc)
     us_state_abbr = STATE_ABBR_RE.search(loc)
     us_state_name = STATE_NAME_RE.search(loc)
-    us_country = (US_COUNTRY_RE.search(loc) or US_BARE_ABBR_RE.search(loc)
-                  or REMOTE_US_RE.search(loc) or US_REGION_PHRASE_RE.search(loc))
+    us_country = (
+        US_COUNTRY_RE.search(loc)
+        or US_BARE_ABBR_RE.search(loc)
+        or REMOTE_US_RE.search(loc)
+        or US_REGION_PHRASE_RE.search(loc)
+    )
     us_city = MAJOR_CITY_RE.search(loc)
     global_remote = GLOBAL_REMOTE_RE.search(loc)
 
@@ -215,8 +373,14 @@ def classify_location(location: str) -> LocationClassification:
     # multi-location string, not a name collision.
     strong_us = bool(us_state_abbr or (us_state_name and us_country))
     if strong_us and not (europe_country or other or other_region_word):
-        state = us_state_abbr.group(1).upper() if us_state_abbr else US_STATES[us_state_name.group(1).lower()]
-        return LocationClassification(None, state, "United States", "us", is_confident=True)
+        state = (
+            us_state_abbr.group(1).upper()
+            if us_state_abbr
+            else US_STATES[us_state_name.group(1).lower()]
+        )
+        return LocationClassification(
+            None, state, "United States", "us", is_confident=True
+        )
 
     us_hit = bool(us_state_abbr or us_state_name or us_country or us_city)
     europe_hit = bool(europe_country or europe_city)
@@ -234,11 +398,21 @@ def classify_location(location: str) -> LocationClassification:
 
     if us_city:
         city, state = US_CITIES[us_city.group(1).lower()]
-        return LocationClassification(city, state, "United States", "us", is_confident=True)
+        return LocationClassification(
+            city, state, "United States", "us", is_confident=True
+        )
     if us_state_name:
-        return LocationClassification(None, US_STATES[us_state_name.group(1).lower()], "United States", "us", is_confident=True)
+        return LocationClassification(
+            None,
+            US_STATES[us_state_name.group(1).lower()],
+            "United States",
+            "us",
+            is_confident=True,
+        )
     if us_country:
-        return LocationClassification(None, "", "United States", "us", is_confident=True)
+        return LocationClassification(
+            None, "", "United States", "us", is_confident=True
+        )
 
     if europe_city:
         city, country = EUROPE_CITIES[europe_city.group(1).lower()]
@@ -317,4 +491,6 @@ NON_ENGINEERING_TITLE_RE = re.compile(
 
 
 def is_engineering_title(title: str) -> bool:
-    return bool(ENGINEERING_TITLE_RE.search(title)) and not NON_ENGINEERING_TITLE_RE.search(title)
+    return bool(
+        ENGINEERING_TITLE_RE.search(title)
+    ) and not NON_ENGINEERING_TITLE_RE.search(title)

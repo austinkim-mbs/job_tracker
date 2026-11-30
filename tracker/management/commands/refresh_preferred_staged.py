@@ -38,7 +38,10 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument(
-            "--tier", type=int, choices=[1, 2, 3], default=None,
+            "--tier",
+            type=int,
+            choices=[1, 2, 3],
+            default=None,
             help="only refresh this preference tier instead of the whole watchlist",
         )
 
@@ -53,7 +56,9 @@ class Command(BaseCommand):
         tier_kwargs = {"tier": options["tier"]} if options["tier"] is not None else {}
 
         self.stdout.write("[1/4] fetching every platform except gem...")
-        call_command("fetch_preferred_companies", exclude_platform=["gem"], **tier_kwargs)
+        call_command(
+            "fetch_preferred_companies", exclude_platform=["gem"], **tier_kwargs
+        )
 
         self.stdout.write("[2/4] regenerating dashboard...")
         self._regen_dashboard()

@@ -76,10 +76,25 @@ class Command(BaseCommand):
     help = __doc__
 
     def add_arguments(self, parser):
-        parser.add_argument("--host", default="jobs.lsvp.com", help="Consider-hosted board domain")
-        parser.add_argument("--board-id", default="lightspeed", help="Consider board id (usually the VC firm's slug)")
-        parser.add_argument("--location", default="United States", help="location filter, as it appears in the board's own UI")
-        parser.add_argument("--rps", type=float, default=1.0, help="max requests/sec against the board's own search API")
+        parser.add_argument(
+            "--host", default="jobs.lsvp.com", help="Consider-hosted board domain"
+        )
+        parser.add_argument(
+            "--board-id",
+            default="lightspeed",
+            help="Consider board id (usually the VC firm's slug)",
+        )
+        parser.add_argument(
+            "--location",
+            default="United States",
+            help="location filter, as it appears in the board's own UI",
+        )
+        parser.add_argument(
+            "--rps",
+            type=float,
+            default=1.0,
+            help="max requests/sec against the board's own search API",
+        )
 
     def handle(self, *args, **options):
         host = options["host"]
@@ -94,7 +109,9 @@ class Command(BaseCommand):
         resp = self._request(consider, "GET", landing_url)
         match = CSRF_RE.search(resp.text)
         if not match:
-            raise CommandError(f"Couldn't find a csrfToken on {landing_url} -- board layout may have changed")
+            raise CommandError(
+                f"Couldn't find a csrfToken on {landing_url} -- board layout may have changed"
+            )
         consider.headers["x-csrf-token"] = match.group(1)
 
         # Loaded once, up front -- every (platform, slug) we already know about,
@@ -104,7 +121,10 @@ class Command(BaseCommand):
         # of a DB round-trip each. New ones found during the run are added to
         # this same set so a company posting multiple jobs in the same run
         # (or across pages) only gets a single get_or_create call.
-        known = {(p, s.lower()) for p, s in Company.objects.values_list("ats_platform", "slug")}
+        known = {
+            (p, s.lower())
+            for p, s in Company.objects.values_list("ats_platform", "slug")
+        }
         self.stdout.write(f"{len(known)} companies already known before this run")
 
         search_url = f"https://{host}/api-boards/search-jobs"
@@ -119,7 +139,9 @@ class Command(BaseCommand):
         while True:
             page += 1
             if page > MAX_PAGES:
-                self.stderr.write(f"hit the {MAX_PAGES}-page safety cap -- stopping early (see docstring)")
+                self.stderr.write(
+                    f"hit the {MAX_PAGES}-page safety cap -- stopping early (see docstring)"
+                )
                 break
 
             board_limiter.wait()
@@ -145,7 +167,9 @@ class Command(BaseCommand):
                 apply_url = job.get("applyUrl") or job.get("url") or ""
                 direct = parse_direct_board_url(apply_url)
                 if not direct:
-                    unknown_company = job.get("companyDomain") or job.get("companyName") or "unknown"
+                    unknown_company = (
+                        job.get("companyDomain") or job.get("companyName") or "unknown"
+                    )
                     if unknown_company not in unsupported_companies:
                         unsupported_companies.add(unknown_company)
                         page_found_something_new = True
@@ -157,15 +181,23 @@ class Command(BaseCommand):
                 page_found_something_new = True
 
                 platform, slug = direct
-                Company.objects.create(ats_platform=platform, slug=slug, name=job.get("companyName") or slug)
+                Company.objects.create(
+                    ats_platform=platform,
+                    slug=slug,
+                    name=job.get("companyName") or slug,
+                )
                 newly_created += 1
-                self.stdout.write(f"  new company: {job.get('companyName') or slug} [{platform}/{slug}]")
+                self.stdout.write(
+                    f"  new company: {job.get('companyName') or slug} [{platform}/{slug}]"
+                )
 
             stale_pages = 0 if page_found_something_new else stale_pages + 1
 
             new_sequence = data.get("meta", {}).get("sequence")
             if new_sequence == sequence:
-                self.stderr.write("pagination cursor stopped advancing -- stopping (board may have changed shape)")
+                self.stderr.write(
+                    "pagination cursor stopped advancing -- stopping (board may have changed shape)"
+                )
                 break
             sequence = new_sequence
 
@@ -177,7 +209,9 @@ class Command(BaseCommand):
             if expected_total and total_jobs >= expected_total:
                 break
             if stale_pages >= STALE_PAGE_LIMIT:
-                self.stdout.write(f"nothing new in {STALE_PAGE_LIMIT} consecutive pages -- portfolio looks exhausted, stopping")
+                self.stdout.write(
+                    f"nothing new in {STALE_PAGE_LIMIT} consecutive pages -- portfolio looks exhausted, stopping"
+                )
                 break
 
         self.stdout.write(
@@ -199,8 +233,12 @@ class Command(BaseCommand):
             except (requests.ConnectionError, requests.Timeout) as e:
                 problem = f"{type(e).__name__}: {e}"
             if attempt == RETRY_ATTEMPTS:
-                raise CommandError(f"{method} {url} still failing after {RETRY_ATTEMPTS} attempts -- last error: {problem}")
-            self.stderr.write(f"{method} {url} failed (attempt {attempt}/{RETRY_ATTEMPTS}: {problem}) -- retrying in {backoff:.0f}s")
+                raise CommandError(
+                    f"{method} {url} still failing after {RETRY_ATTEMPTS} attempts -- last error: {problem}"
+                )
+            self.stderr.write(
+                f"{method} {url} failed (attempt {attempt}/{RETRY_ATTEMPTS}: {problem}) -- retrying in {backoff:.0f}s"
+            )
             self.stderr.flush()
             time.sleep(backoff)
             backoff *= 2

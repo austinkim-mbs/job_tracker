@@ -8,8 +8,8 @@ Remove:    python service.py remove
 Debug:     python service.py debug   (runs in foreground with logging)
 """
 
-import sys
 import os
+import sys
 
 # Ensure the job_tracker directory is on the path before any local imports
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -18,21 +18,25 @@ sys.path.insert(0, BASE_DIR)
 # Load .env early — the Windows service runs without a user session so system
 # env vars set via the GUI won't be present. This must happen before config.py
 # is imported by any module.
-from dotenv import load_dotenv
+from dotenv import load_dotenv  # noqa: E402 -- must load .env before config
+
 load_dotenv(os.path.join(BASE_DIR, ".env"))
 
 try:
-    import win32serviceutil
-    import win32service
-    import win32event
-    import servicemanager
     import threading
+
+    import servicemanager
+    import win32event
+    import win32service
+    import win32serviceutil
+
     HAS_WIN32 = True
 except ImportError:
     HAS_WIN32 = False
 
 
 if HAS_WIN32:
+
     class JobTrackerService(win32serviceutil.ServiceFramework):
         _svc_name_ = "JobTrackerService"
         _svc_display_name_ = "Job Application Tracker"
@@ -73,6 +77,7 @@ def _run_poll_applications():
     main() gets its defaults instead of trying to parse our own CLI args."""
     sys.argv = sys.argv[:1]
     from poll_applications import main
+
     main()
 
 

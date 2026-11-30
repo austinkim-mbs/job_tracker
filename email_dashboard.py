@@ -18,7 +18,6 @@ shows why no email arrived.
 """
 
 import argparse
-import base64
 import io
 import os
 import re
@@ -59,8 +58,10 @@ def get_send_credentials(interactive: bool) -> Credentials:
             creds = None  # revoked or expired for good; needs --auth again
     if not (creds and creds.valid):
         if not interactive:
-            sys.exit(f"no valid send-only Gmail token at {SEND_TOKEN_PATH} -- "
-                     "run `python email_dashboard.py --auth` once (needs a browser)")
+            sys.exit(
+                f"no valid send-only Gmail token at {SEND_TOKEN_PATH} -- "
+                "run `python email_dashboard.py --auth` once (needs a browser)"
+            )
         flow = InstalledAppFlow.from_client_secrets_file(CREDENTIALS_PATH, SCOPES)
         creds = flow.run_local_server(port=0)
     with open(SEND_TOKEN_PATH, "w") as f:
@@ -71,12 +72,18 @@ def get_send_credentials(interactive: bool) -> Credentials:
 def latest_run_summary() -> list[str]:
     """Key lines from the newest pull_new_jobs log. Python subprocess output
     in those logs is UTF-16 (PowerShell's *>> redirect), so NULs are dropped."""
-    logs = sorted(LOG_DIR.glob("pull_new_jobs_*.log"), key=lambda p: p.stat().st_mtime, reverse=True)
+    logs = sorted(
+        LOG_DIR.glob("pull_new_jobs_*.log"),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
     if not logs:
         return []
     text = logs[0].read_bytes().replace(b"\x00", b"").decode("utf-8", errors="replace")
-    wanted = re.compile(r"^done: \d[\d,]* postings upserted|^stage 1:|^score distribution:|"
-                        r"^wrote \d+ postings across|^disclosed comp:|exited [1-9]")
+    wanted = re.compile(
+        r"^done: \d[\d,]* postings upserted|^stage 1:|^score distribution:|"
+        r"^wrote \d+ postings across|^disclosed comp:|exited [1-9]"
+    )
     lines = [ln.strip() for ln in text.splitlines() if wanted.search(ln.strip())]
     return [f"Run log: {logs[0].name}"] + lines
 
@@ -87,16 +94,22 @@ def build_message(to_addr: str) -> EmailMessage:
     built = datetime.fromtimestamp(DASHBOARD_PATH.stat().st_mtime)
     age_h = (datetime.now() - built).total_seconds() / 3600
     if age_h > MAX_AGE_HOURS:
-        sys.exit(f"dashboard is {age_h:.1f}h old (built {built:%Y-%m-%d %H:%M}) -- not emailing a stale copy")
+        sys.exit(
+            f"dashboard is {age_h:.1f}h old (built {built:%Y-%m-%d %H:%M}) -- not emailing a stale copy"
+        )
 
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
-        zf.write(DASHBOARD_PATH, arcname=f"swe_market_dashboard_{built:%Y%m%d_%H%M}.html")
+        zf.write(
+            DASHBOARD_PATH, arcname=f"swe_market_dashboard_{built:%Y%m%d_%H%M}.html"
+        )
     zipped = buf.getvalue()
 
     msg = EmailMessage()
     msg["To"] = to_addr
-    msg["Subject"] = f"SWE market dashboard - {built:%a %b %d, %I:%M %p}".replace(" 0", " ")
+    msg["Subject"] = f"SWE market dashboard - {built:%a %b %d, %I:%M %p}".replace(
+        " 0", " "
+    )
     body = [
         f"SWE market dashboard built {built:%Y-%m-%d %H:%M}.",
         "",
@@ -107,15 +120,29 @@ def build_message(to_addr: str) -> EmailMessage:
         "opened from the local job_tracker server, not from this copy.",
     ]
     msg.set_content("\n".join(body))
-    msg.add_attachment(zipped, maintype="application", subtype="zip",
-                       filename=f"swe_market_dashboard_{built:%Y%m%d_%H%M}.zip")
+    msg.add_attachment(
+        zipped,
+        maintype="application",
+        subtype="zip",
+        filename=f"swe_market_dashboard_{built:%Y%m%d_%H%M}.zip",
+    )
     return msg
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--auth", action="store_true", help="one-time browser approval of the send-only token")
-    ap.add_argument("--dry-run", action="store_true", help="build and describe the email without sending")
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument(
+        "--auth",
+        action="store_true",
+        help="one-time browser approval of the send-only token",
+    )
+    ap.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="build and describe the email without sending",
+    )
     args = ap.parse_args()
 
     if args.auth:
@@ -130,15 +157,29 @@ def main():
     msg = build_message(to_addr)
     raw = msg.as_bytes()
     if args.dry_run:
-        print(f"Subject: {msg['Subject']}\nTo: (DASHBOARD_EMAIL_TO)\nSize: {len(raw) / 1e6:.1f} MB\n")
+        print(
+            f"Subject: {msg['Subject']}\nTo: (DASHBOARD_EMAIL_TO)\nSize: {len(raw) / 1e6:.1f} MB\n"
+        )
         print(msg.get_body(preferencelist=("plain",)).get_content())
         return
 
-    service = build("gmail", "v1", credentials=get_send_credentials(interactive=False), cache_discovery=False)
+    service = build(
+        "gmail",
+        "v1",
+        credentials=get_send_credentials(interactive=False),
+        cache_discovery=False,
+    )
     # Media upload (message/rfc822) instead of a base64 "raw" body: the
     # zipped dashboard can be several MB, past the simple-request size limit.
-    media = MediaIoBaseUpload(io.BytesIO(raw), mimetype="message/rfc822", resumable=True)
-    sent = service.users().messages().send(userId="me", body={}, media_body=media).execute()
+    media = MediaIoBaseUpload(
+        io.BytesIO(raw), mimetype="message/rfc822", resumable=True
+    )
+    sent = (
+        service.users()
+        .messages()
+        .send(userId="me", body={}, media_body=media)
+        .execute()
+    )
     print(f"sent dashboard email ({len(raw) / 1e6:.1f} MB), Gmail id {sent.get('id')}")
 
 

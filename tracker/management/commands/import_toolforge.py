@@ -23,7 +23,12 @@ from django.core.management.base import BaseCommand
 from comp_parser import parse_comp_range
 from job_crawler import RateLimiter
 from slug_filters import is_garbage_slug
-from tracker.management.commands.fetch_postings import FETCHERS, PLATFORM_RPS, USER_AGENT, upsert_with_retry
+from tracker.management.commands.fetch_postings import (
+    FETCHERS,
+    PLATFORM_RPS,
+    USER_AGENT,
+    upsert_with_retry,
+)
 from tracker.models import Company
 
 TOOLS_DATA_URL = "https://master-tools-hub.vercel.app/data/tools-data.js"
@@ -63,7 +68,7 @@ def load_tools(session) -> list[dict]:
     resp.raise_for_status()
     text = resp.text.strip()
     if text.startswith(DATA_PREFIX):
-        text = text[len(DATA_PREFIX):]
+        text = text[len(DATA_PREFIX) :]
     text = text.rstrip(";").strip()
     return json.loads(text)["tools"]
 
@@ -72,10 +77,18 @@ class Command(BaseCommand):
     help = "Probe ToolForge's company catalog against Ashby/Greenhouse/Lever and upsert any real boards found."
 
     def add_arguments(self, parser):
-        parser.add_argument("--limit", type=int, default=None, help="only probe the first N companies")
-        parser.add_argument("--rps", type=float, default=None, help="override every platform's rate limit")
         parser.add_argument(
-            "--platforms", default=None,
+            "--limit", type=int, default=None, help="only probe the first N companies"
+        )
+        parser.add_argument(
+            "--rps",
+            type=float,
+            default=None,
+            help="override every platform's rate limit",
+        )
+        parser.add_argument(
+            "--platforms",
+            default=None,
             help=f"comma-separated subset of platforms to probe (default: all of {', '.join(FETCHERS)})",
         )
 
@@ -83,24 +96,34 @@ class Command(BaseCommand):
         session = requests.Session()
         session.headers["User-Agent"] = USER_AGENT
 
-        platform_names = options["platforms"].split(",") if options["platforms"] else list(FETCHERS)
+        platform_names = (
+            options["platforms"].split(",") if options["platforms"] else list(FETCHERS)
+        )
         fetchers = {p: FETCHERS[p] for p in platform_names}
 
         self.stdout.write("Fetching ToolForge company catalog...")
         tools = load_tools(session)
         if options["limit"]:
             tools = tools[: options["limit"]]
-        self.stdout.write(f"{len(tools)} companies to probe against: {', '.join(fetchers)}")
+        self.stdout.write(
+            f"{len(tools)} companies to probe against: {', '.join(fetchers)}"
+        )
 
         limiters = {p: RateLimiter(options["rps"] or PLATFORM_RPS[p]) for p in fetchers}
-        known_slugs = {(c.ats_platform, c.slug) for c in Company.objects.all().only("ats_platform", "slug")}
+        known_slugs = {
+            (c.ats_platform, c.slug)
+            for c in Company.objects.all().only("ats_platform", "slug")
+        }
 
         checked = found = postings_total = 0
 
         for tool in tools:
             checked += 1
             candidates = []
-            for cand in (domain_to_slug(tool.get("domain", "")), name_to_slug(tool.get("name", ""))):
+            for cand in (
+                domain_to_slug(tool.get("domain", "")),
+                name_to_slug(tool.get("name", "")),
+            ):
                 if cand and not is_garbage_slug(cand) and cand not in candidates:
                     candidates.append(cand)
 
@@ -121,7 +144,9 @@ class Command(BaseCommand):
                     hit = True
                     known_slugs.add((platform, slug))
                     company, _ = Company.objects.get_or_create(
-                        ats_platform=platform, slug__iexact=slug, defaults={"slug": slug, "name": tool.get("name", "")},
+                        ats_platform=platform,
+                        slug__iexact=slug,
+                        defaults={"slug": slug, "name": tool.get("name", "")},
                     )
                     found += 1
 
@@ -130,9 +155,15 @@ class Command(BaseCommand):
                             continue
                         avg_comp, lowest_comp = parse_comp_range(p["description"])
                         upsert_with_retry(
-                            company=company, title=p["title"], url=p["url"], location=p["location"],
-                            description=p["description"], avg_comp=avg_comp, lowest_comp=lowest_comp,
-                            posted_at=p.get("posted_at"), workplace_type=p.get("workplace_type", ""),
+                            company=company,
+                            title=p["title"],
+                            url=p["url"],
+                            location=p["location"],
+                            description=p["description"],
+                            avg_comp=avg_comp,
+                            lowest_comp=lowest_comp,
+                            posted_at=p.get("posted_at"),
+                            workplace_type=p.get("workplace_type", ""),
                         )
                         postings_total += 1
 
@@ -140,6 +171,10 @@ class Command(BaseCommand):
                     break  # matched on this candidate; no need to also try the fallback name-derived slug
 
             if checked % 200 == 0:
-                self.stdout.write(f"{checked}/{len(tools)} checked, {found} boards found, {postings_total} postings so far")
+                self.stdout.write(
+                    f"{checked}/{len(tools)} checked, {found} boards found, {postings_total} postings so far"
+                )
 
-        self.stdout.write(f"Done: {checked} companies checked, {found} real ATS boards found, {postings_total} postings upserted")
+        self.stdout.write(
+            f"Done: {checked} companies checked, {found} real ATS boards found, {postings_total} postings upserted"
+        )

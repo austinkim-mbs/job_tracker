@@ -16,7 +16,11 @@ class Command(BaseCommand):
     )
 
     def add_arguments(self, parser):
-        parser.add_argument("--dry-run", action="store_true", help="report what would change without writing")
+        parser.add_argument(
+            "--dry-run",
+            action="store_true",
+            help="report what would change without writing",
+        )
         parser.add_argument("--confusing-file", default="confusing_locations.csv")
 
     def handle(self, *args, **options):
@@ -38,14 +42,22 @@ class Command(BaseCommand):
             except Location.DoesNotExist:
                 continue  # already merged away by an earlier iteration this run
 
-            search_str = ", ".join(p for p in (loc.city, loc.state, loc.country) if p) or loc.city
+            search_str = (
+                ", ".join(p for p in (loc.city, loc.state, loc.country) if p)
+                or loc.city
+            )
             result = classify_location(search_str)
 
             if not result.is_confident:
-                confusing.append({
-                    "location_id": loc.id, "city": loc.city, "state": loc.state,
-                    "country": loc.country, "postings_count": loc.postings.count(),
-                })
+                confusing.append(
+                    {
+                        "location_id": loc.id,
+                        "city": loc.city,
+                        "state": loc.state,
+                        "country": loc.country,
+                        "postings_count": loc.postings.count(),
+                    }
+                )
                 continue
 
             canonical_city = result.city or loc.city
@@ -53,7 +65,11 @@ class Command(BaseCommand):
             canonical_country = result.country or loc.country
             canonical_region = result.region
 
-            if (canonical_city, canonical_state, canonical_country) == (loc.city, loc.state, loc.country):
+            if (canonical_city, canonical_state, canonical_country) == (
+                loc.city,
+                loc.state,
+                loc.country,
+            ):
                 if loc.region != canonical_region:
                     region_only_update += 1
                     if not dry_run:
@@ -63,9 +79,15 @@ class Command(BaseCommand):
                     unchanged += 1
                 continue
 
-            target = Location.objects.filter(
-                city=canonical_city, state=canonical_state, country=canonical_country,
-            ).exclude(id=loc.id).first()
+            target = (
+                Location.objects.filter(
+                    city=canonical_city,
+                    state=canonical_state,
+                    country=canonical_country,
+                )
+                .exclude(id=loc.id)
+                .first()
+            )
 
             if target:
                 merged += 1
@@ -81,12 +103,24 @@ class Command(BaseCommand):
                 renamed += 1
                 if not dry_run:
                     loc.city, loc.state, loc.country, loc.region = (
-                        canonical_city, canonical_state, canonical_country, canonical_region,
+                        canonical_city,
+                        canonical_state,
+                        canonical_country,
+                        canonical_region,
                     )
                     loc.save(update_fields=["city", "state", "country", "region"])
 
         with open(options["confusing_file"], "w", newline="", encoding="utf-8") as f:
-            writer = csv.DictWriter(f, fieldnames=["location_id", "city", "state", "country", "postings_count"])
+            writer = csv.DictWriter(
+                f,
+                fieldnames=[
+                    "location_id",
+                    "city",
+                    "state",
+                    "country",
+                    "postings_count",
+                ],
+            )
             writer.writeheader()
             writer.writerows(confusing)
 
@@ -95,4 +129,6 @@ class Command(BaseCommand):
             f"{prefix}renamed {renamed}, merged {merged} into existing rows, "
             f"updated region only on {region_only_update}, left {unchanged} unchanged"
         )
-        self.stdout.write(f"{len(confusing)} rows need manual review -- written to {options['confusing_file']}")
+        self.stdout.write(
+            f"{len(confusing)} rows need manual review -- written to {options['confusing_file']}"
+        )

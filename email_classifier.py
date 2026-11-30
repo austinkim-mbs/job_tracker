@@ -2,8 +2,8 @@ import json
 import re
 from typing import Literal, Optional
 
-import requests
 import anthropic
+import requests
 from pydantic import BaseModel, Field, ValidationError
 
 from config import (
@@ -29,16 +29,18 @@ EventType = Literal[
     "technical_assessment",
     "offer",
     "rejection",
-    "unknown",      # job-related, but which event it is can't be determined
-    "irrelevant",   # not about one of the candidate's own job applications
+    "unknown",  # job-related, but which event it is can't be determined
+    "irrelevant",  # not about one of the candidate's own job applications
 ]
 
 
 class EmailClassification(BaseModel):
     # Declared first on purpose: the model writes its reasoning before it
     # commits to a label and a confidence.
-    reasoning: str = Field(description="2-4 sentences quoting the exact phrase(s) from the email that support the "
-                                       "chosen event_type, and any phrase that points to a different one.")
+    reasoning: str = Field(
+        description="2-4 sentences quoting the exact phrase(s) from the email that support the "
+        "chosen event_type, and any phrase that points to a different one."
+    )
     event_type: EventType
     platform: Literal["Ashby", "Greenhouse", "Lever", "Workday", "iCIMS", "Other"]
     company: Optional[str]
@@ -47,7 +49,9 @@ class EmailClassification(BaseModel):
     comp: Optional[str]
     job_description: Optional[str]
     notes: str = Field(description="1-2 sentence summary of the email.")
-    confidence: float = Field(description="0.0-1.0: probability that event_type is correct.")
+    confidence: float = Field(
+        description="0.0-1.0: probability that event_type is correct."
+    )
 
 
 SYSTEM_PROMPT = """\
@@ -103,7 +107,13 @@ def _classify_claude(user_content: str, model: str) -> EmailClassification | Non
     kwargs = dict(
         model=model,
         max_tokens=8000,
-        system=[{"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}],
+        system=[
+            {
+                "type": "text",
+                "text": SYSTEM_PROMPT,
+                "cache_control": {"type": "ephemeral"},
+            }
+        ],
         messages=[{"role": "user", "content": user_content}],
         output_format=EmailClassification,
         output_config={"effort": "low"},  # short, well-specified classification task
@@ -165,7 +175,9 @@ class EmailClassifier:
         """Full result for every email, including irrelevant ones -- used by
         the eval harness. Always returns a dict with `needs_review` set."""
         platform_hint = detect_platform_from_sender(email["sender"])
-        platform_context = f"Sender platform hint: {platform_hint}. " if platform_hint else ""
+        platform_context = (
+            f"Sender platform hint: {platform_hint}. " if platform_hint else ""
+        )
         user_content = (
             f"{platform_context}"
             f"Subject: {email['subject']}\n"
@@ -180,8 +192,13 @@ class EmailClassifier:
             parsed = _classify_claude(user_content, self.model)
 
         if parsed is None:
-            return {"event_type": "unknown", "confidence": 0.0, "needs_review": True,
-                    "reasoning": "refusal or unparseable model output", "notes": ""}
+            return {
+                "event_type": "unknown",
+                "confidence": 0.0,
+                "needs_review": True,
+                "reasoning": "refusal or unparseable model output",
+                "notes": "",
+            }
 
         result = parsed.model_dump()
         result["confidence"] = min(max(result["confidence"], 0.0), 1.0)

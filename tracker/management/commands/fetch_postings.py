@@ -11,7 +11,11 @@ from django.utils.dateparse import parse_datetime
 from comp_parser import parse_comp_range
 from config import CRAWLER_USER_AGENT
 from job_crawler import RateLimiter
-from tracker.location_utils import classify_location, classify_location_dict, is_engineering_title
+from tracker.location_utils import (
+    classify_location,
+    classify_location_dict,
+    is_engineering_title,
+)
 from tracker.models import Company, Posting
 
 UPSERT_MAX_RETRIES = 4
@@ -75,7 +79,8 @@ def fetch_and_upsert_company(session, company, fetch) -> dict:
         raw_locations = p.get("locations")
         enriched_locations = (
             [classify_location_dict(loc) for loc in raw_locations]
-            if raw_locations is not None else None
+            if raw_locations is not None
+            else None
         )
         upsert_with_retry(
             company=company,
@@ -93,7 +98,8 @@ def fetch_and_upsert_company(session, company, fetch) -> dict:
 
         if is_engineering_title(p["title"]):
             regions = (
-                [loc["region"] for loc in enriched_locations] if enriched_locations
+                [loc["region"] for loc in enriched_locations]
+                if enriched_locations
                 else [classify_location(p["location"]).region]
             )
             if "us" in regions:
@@ -109,6 +115,7 @@ def fetch_and_upsert_company(session, company, fetch) -> dict:
         retry_on_lock(company.save, update_fields=["last_us_engineering_posting_at"])
 
     return {"postings": total_postings}
+
 
 USER_AGENT = CRAWLER_USER_AGENT
 _TAG_RE = re.compile(r"<[^>]+>")
@@ -189,7 +196,11 @@ def ashby_locations(j: dict) -> list[dict]:
         city = addr.get("addressLocality")
         if not city:
             return None
-        return {"city": city, "state": addr.get("addressRegion", ""), "country": addr.get("addressCountry", "")}
+        return {
+            "city": city,
+            "state": addr.get("addressRegion", ""),
+            "country": addr.get("addressCountry", ""),
+        }
 
     primary = from_postal_address((j.get("address") or {}).get("postalAddress") or {})
     if primary:
@@ -198,7 +209,9 @@ def ashby_locations(j: dict) -> list[dict]:
         locations.append({"city": j["location"], "state": "", "country": ""})
 
     for sec in j.get("secondaryLocations") or []:
-        parsed = from_postal_address((sec.get("address") or {}).get("postalAddress") or {})
+        parsed = from_postal_address(
+            (sec.get("address") or {}).get("postalAddress") or {}
+        )
         if parsed:
             locations.append(parsed)
         elif sec.get("location"):
@@ -264,7 +277,9 @@ def fetch_ashby_scraped(session, slug):
         if not posting_id:
             continue
         limiter.wait()
-        detail_resp = session.get(f"https://jobs.ashbyhq.com/{slug}/{posting_id}", timeout=20)
+        detail_resp = session.get(
+            f"https://jobs.ashbyhq.com/{slug}/{posting_id}", timeout=20
+        )
         if detail_resp.status_code != 200:
             continue
         detail_data = _extract_app_data(detail_resp.text)
@@ -273,20 +288,25 @@ def fetch_ashby_scraped(session, slug):
             continue
 
         location_names = [p.get("locationName", "") or ""]
-        location_names += [loc.get("locationName", "") or "" for loc in p.get("secondaryLocations") or []]
+        location_names += [
+            loc.get("locationName", "") or ""
+            for loc in p.get("secondaryLocations") or []
+        ]
         locations = []
         for name in location_names:
             locations.extend(split_locations(name))
 
-        out.append({
-            "title": detail.get("title") or p.get("title", ""),
-            "location": p.get("locationName", "") or "",
-            "url": f"https://jobs.ashbyhq.com/{slug}/{posting_id}",
-            "description": strip_html(detail.get("descriptionHtml", "")),
-            "posted_at": None,
-            "workplace_type": p.get("workplaceType", "") or "",
-            "locations": locations,
-        })
+        out.append(
+            {
+                "title": detail.get("title") or p.get("title", ""),
+                "location": p.get("locationName", "") or "",
+                "url": f"https://jobs.ashbyhq.com/{slug}/{posting_id}",
+                "description": strip_html(detail.get("descriptionHtml", "")),
+                "posted_at": None,
+                "workplace_type": p.get("workplaceType", "") or "",
+                "locations": locations,
+            }
+        )
     return out
 
 
@@ -298,7 +318,9 @@ def fetch_ashby(session, slug):
     see that function's docstring for why that happens for some orgs even
     though a real, live board exists.
     """
-    resp = session.get(f"https://api.ashbyhq.com/posting-api/job-board/{slug}", timeout=20)
+    resp = session.get(
+        f"https://api.ashbyhq.com/posting-api/job-board/{slug}", timeout=20
+    )
     if resp.status_code != 200:
         return fetch_ashby_scraped(session, slug)
     jobs = resp.json().get("jobs", [])
@@ -307,22 +329,28 @@ def fetch_ashby(session, slug):
         if not j.get("isListed", True):
             continue
         description = j.get("descriptionPlain") or ""
-        out.append({
-            "title": j.get("title", ""),
-            "location": j.get("location", "") or "",
-            "url": j.get("jobUrl", ""),
-            "description": description,
-            "posted_at": parse_iso(j.get("publishedAt")),
-            "workplace_type": j.get("workplaceType", "") or "",
-            "locations": ashby_locations(j),
-        })
+        out.append(
+            {
+                "title": j.get("title", ""),
+                "location": j.get("location", "") or "",
+                "url": j.get("jobUrl", ""),
+                "description": description,
+                "posted_at": parse_iso(j.get("publishedAt")),
+                "workplace_type": j.get("workplaceType", "") or "",
+                "locations": ashby_locations(j),
+            }
+        )
     return out
 
 
 def fetch_greenhouse(session, slug):
     """Returns None if the slug itself is invalid (board doesn't exist), or a
     (possibly empty) list of postings if it's a real, currently-empty board."""
-    resp = session.get(f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs", params={"content": "true"}, timeout=20)
+    resp = session.get(
+        f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs",
+        params={"content": "true"},
+        timeout=20,
+    )
     if resp.status_code != 200:
         return None
     jobs = resp.json().get("jobs", [])
@@ -338,22 +366,26 @@ def fetch_greenhouse(session, slug):
             if name == "workplace type" and isinstance(entry.get("value"), str):
                 workplace_type = entry["value"]
                 break
-        out.append({
-            "title": j.get("title", ""),
-            "location": location,
-            "url": j.get("absolute_url", ""),
-            "description": description,
-            "posted_at": parse_iso(j.get("first_published")),
-            "workplace_type": workplace_type,
-            "locations": split_locations(location),
-        })
+        out.append(
+            {
+                "title": j.get("title", ""),
+                "location": location,
+                "url": j.get("absolute_url", ""),
+                "description": description,
+                "posted_at": parse_iso(j.get("first_published")),
+                "workplace_type": workplace_type,
+                "locations": split_locations(location),
+            }
+        )
     return out
 
 
 def fetch_lever(session, slug):
     """Returns None if the slug itself is invalid (board doesn't exist), or a
     (possibly empty) list of postings if it's a real, currently-empty board."""
-    resp = session.get(f"https://api.lever.co/v0/postings/{slug}", params={"mode": "json"}, timeout=20)
+    resp = session.get(
+        f"https://api.lever.co/v0/postings/{slug}", params={"mode": "json"}, timeout=20
+    )
     if resp.status_code != 200:
         return None
     jobs = resp.json()
@@ -363,15 +395,17 @@ def fetch_lever(session, slug):
     for j in jobs:
         location = (j.get("categories") or {}).get("location", "") or ""
         description = j.get("descriptionPlain") or strip_html(j.get("description", ""))
-        out.append({
-            "title": j.get("text", ""),
-            "location": location,
-            "url": j.get("hostedUrl", ""),
-            "description": description,
-            "posted_at": parse_epoch_ms(j.get("createdAt")),
-            "workplace_type": j.get("workplaceType", "") or "",
-            "locations": split_locations(location),
-        })
+        out.append(
+            {
+                "title": j.get("text", ""),
+                "location": location,
+                "url": j.get("hostedUrl", ""),
+                "description": description,
+                "posted_at": parse_epoch_ms(j.get("createdAt")),
+                "workplace_type": j.get("workplaceType", "") or "",
+                "locations": split_locations(location),
+            }
+        )
     return out
 
 
@@ -389,7 +423,10 @@ def fetch_smartrecruiters(session, company_id):
     assembled from the structured department/function/seniority/type fields
     instead of an extra per-posting detail call.
     """
-    resp = session.get(f"https://api.smartrecruiters.com/v1/companies/{company_id}/postings", timeout=20)
+    resp = session.get(
+        f"https://api.smartrecruiters.com/v1/companies/{company_id}/postings",
+        timeout=20,
+    )
     if resp.status_code != 200:
         return None
     content = resp.json().get("content") or []
@@ -398,23 +435,44 @@ def fetch_smartrecruiters(session, company_id):
     out = []
     for j in content:
         location = j.get("location") or {}
-        loc_str = location.get("fullLocation") or ", ".join(filter(None, [location.get("city"), location.get("country")]))
-        workplace_type = "Remote" if location.get("remote") else ("Hybrid" if location.get("hybrid") else "")
+        loc_str = location.get("fullLocation") or ", ".join(
+            filter(None, [location.get("city"), location.get("country")])
+        )
+        workplace_type = (
+            "Remote"
+            if location.get("remote")
+            else ("Hybrid" if location.get("hybrid") else "")
+        )
         description = "; ".join(
             (j.get(field) or {}).get("label", "")
-            for field in ("department", "function", "experienceLevel", "typeOfEmployment", "industry")
+            for field in (
+                "department",
+                "function",
+                "experienceLevel",
+                "typeOfEmployment",
+                "industry",
+            )
             if (j.get(field) or {}).get("label")
         )
-        out.append({
-            "title": j.get("name", ""),
-            "location": loc_str,
-            "url": f"https://jobs.smartrecruiters.com/{company_id}/{j.get('id', '')}",
-            "description": description,
-            "posted_at": parse_iso(j.get("releasedDate")),
-            "workplace_type": workplace_type,
-            "locations": [{"city": location.get("city", ""), "state": "", "country": location.get("country", "")}]
-                         if location.get("city") else [],
-        })
+        out.append(
+            {
+                "title": j.get("name", ""),
+                "location": loc_str,
+                "url": f"https://jobs.smartrecruiters.com/{company_id}/{j.get('id', '')}",
+                "description": description,
+                "posted_at": parse_iso(j.get("releasedDate")),
+                "workplace_type": workplace_type,
+                "locations": [
+                    {
+                        "city": location.get("city", ""),
+                        "state": "",
+                        "country": location.get("country", ""),
+                    }
+                ]
+                if location.get("city")
+                else [],
+            }
+        )
     return out
 
 
@@ -437,11 +495,13 @@ def breezy_locations(j: dict) -> list[dict]:
     same shape as ashby_locations."""
     out = []
     for loc in j.get("locations") or []:
-        out.append({
-            "city": loc.get("city", "") or "",
-            "state": _breezy_place_name(loc.get("state")),
-            "country": _breezy_place_name(loc.get("country")),
-        })
+        out.append(
+            {
+                "city": loc.get("city", "") or "",
+                "state": _breezy_place_name(loc.get("state")),
+                "country": _breezy_place_name(loc.get("country")),
+            }
+        )
     return out
 
 
@@ -474,15 +534,17 @@ def fetch_breezy(session, slug):
     out = []
     for j in jobs:
         primary = j.get("location") or {}
-        out.append({
-            "title": j.get("name", ""),
-            "location": primary.get("name", "") or "",
-            "url": j.get("url", ""),
-            "description": "",
-            "posted_at": parse_iso(j.get("published_date")),
-            "workplace_type": "Remote" if primary.get("is_remote") else "",
-            "locations": breezy_locations(j),
-        })
+        out.append(
+            {
+                "title": j.get("name", ""),
+                "location": primary.get("name", "") or "",
+                "url": j.get("url", ""),
+                "description": "",
+                "posted_at": parse_iso(j.get("published_date")),
+                "workplace_type": "Remote" if primary.get("is_remote") else "",
+                "locations": breezy_locations(j),
+            }
+        )
     return out
 
 
@@ -515,7 +577,9 @@ def fetch_workable(session, account):
     department), not the job body text -- description is left blank rather
     than doing a second HTML-scrape fetch per posting.
     """
-    resp = session.get(f"https://apply.workable.com/api/v1/widget/accounts/{account}", timeout=20)
+    resp = session.get(
+        f"https://apply.workable.com/api/v1/widget/accounts/{account}", timeout=20
+    )
     if resp.status_code != 200:
         return None
     jobs = resp.json().get("jobs", [])
@@ -523,16 +587,20 @@ def fetch_workable(session, account):
         return None
     out = []
     for j in jobs:
-        location = ", ".join(filter(None, [j.get("city"), j.get("state"), j.get("country")]))
-        out.append({
-            "title": j.get("title", ""),
-            "location": location,
-            "url": j.get("url") or j.get("shortlink") or "",
-            "description": "",
-            "posted_at": parse_ymd(j.get("published_on") or j.get("created_at")),
-            "workplace_type": "Remote" if j.get("telecommuting") else "",
-            "locations": single_location(location),
-        })
+        location = ", ".join(
+            filter(None, [j.get("city"), j.get("state"), j.get("country")])
+        )
+        out.append(
+            {
+                "title": j.get("title", ""),
+                "location": location,
+                "url": j.get("url") or j.get("shortlink") or "",
+                "description": "",
+                "posted_at": parse_ymd(j.get("published_on") or j.get("created_at")),
+                "workplace_type": "Remote" if j.get("telecommuting") else "",
+                "locations": single_location(location),
+            }
+        )
     return out
 
 
@@ -615,26 +683,39 @@ def fetch_gem(session, slug):
     for p in postings:
         ext_id = p["extId"]
         limiter.wait()
-        detail = _gem_graphql(session, "ExternalJobPostingQuery", GEM_DETAIL_QUERY, {"boardId": slug, "extId": ext_id})
+        detail = _gem_graphql(
+            session,
+            "ExternalJobPostingQuery",
+            GEM_DETAIL_QUERY,
+            {"boardId": slug, "extId": ext_id},
+        )
         posting = (detail or {}).get("oatsExternalJobPosting")
         if not posting:
             continue
 
         locations = [
-            {"city": loc.get("city") or loc.get("name") or "", "state": "", "country": loc.get("isoCountry") or ""}
+            {
+                "city": loc.get("city") or loc.get("name") or "",
+                "state": "",
+                "country": loc.get("isoCountry") or "",
+            }
             for loc in (posting.get("locations") or [])
         ]
         location = ", ".join(loc["city"] for loc in locations if loc["city"])
         job = posting.get("job") or {}
-        out.append({
-            "title": posting.get("title", ""),
-            "location": location,
-            "url": f"https://jobs.gem.com/{slug}/{ext_id}",
-            "description": strip_html(posting.get("descriptionHtml", "")),
-            "posted_at": parse_epoch_sec(posting.get("firstPublishedTsSec")),
-            "workplace_type": GEM_LOCATION_TYPE.get(job.get("locationType") or "", ""),
-            "locations": locations,
-        })
+        out.append(
+            {
+                "title": posting.get("title", ""),
+                "location": location,
+                "url": f"https://jobs.gem.com/{slug}/{ext_id}",
+                "description": strip_html(posting.get("descriptionHtml", "")),
+                "posted_at": parse_epoch_sec(posting.get("firstPublishedTsSec")),
+                "workplace_type": GEM_LOCATION_TYPE.get(
+                    job.get("locationType") or "", ""
+                ),
+                "locations": locations,
+            }
+        )
     return out
 
 
@@ -661,7 +742,9 @@ def _extract_next_data(html_text: str) -> dict | None:
 
 RIPPLING_WORKPLACE_TYPE = {"REMOTE": "Remote", "HYBRID": "Hybrid", "ONSITE": "Onsite"}
 RIPPLING_PAGE_SIZE = 20  # matches the board page's own default -- see fetch_rippling
-RIPPLING_MAX_PAGES = 25  # safety cap (== 500 postings) in case pagination guessing misbehaves
+RIPPLING_MAX_PAGES = (
+    25  # safety cap (== 500 postings) in case pagination guessing misbehaves
+)
 
 
 def rippling_locations(job: dict) -> list[dict]:
@@ -684,7 +767,10 @@ def _rippling_job_posts_query(next_data: dict) -> dict | None:
     the rest of the key being the filter/pagination params the page was
     rendered with. Returns its `data` payload ({"items", "page", "totalPages",
     ...}), or None if the board doesn't exist at all (see fetch_rippling)."""
-    queries = (((next_data.get("props") or {}).get("pageProps") or {}).get("dehydratedState") or {}).get("queries") or []
+    queries = (
+        ((next_data.get("props") or {}).get("pageProps") or {}).get("dehydratedState")
+        or {}
+    ).get("queries") or []
     for q in queries:
         key = q.get("queryKey") or []
         if len(key) >= 3 and key[0] == "board" and key[2] == "job-posts":
@@ -719,7 +805,9 @@ def fetch_rippling(session, slug):
     next_data = _extract_next_data(resp.text)
     if next_data is None:
         return None
-    api_data = ((next_data.get("props") or {}).get("pageProps") or {}).get("apiData") or {}
+    api_data = ((next_data.get("props") or {}).get("pageProps") or {}).get(
+        "apiData"
+    ) or {}
     if not api_data.get("jobBoard"):
         return None  # a real Next.js page, but not an ATS job board (e.g. rippling.com's own marketing site)
 
@@ -736,7 +824,7 @@ def fetch_rippling(session, slug):
         page_data = _extract_next_data(resp.text)
         more = _rippling_job_posts_query(page_data) if page_data else None
         more_items = (more or {}).get("items") or []
-        if not more_items or more_items == items[-len(more_items):]:
+        if not more_items or more_items == items[-len(more_items) :]:
             break  # page param didn't do anything -- stop rather than loop on duplicate data
         items.extend(more_items)
 
@@ -751,24 +839,40 @@ def fetch_rippling(session, slug):
         if detail_resp.status_code != 200:
             continue
         detail_data = _extract_next_data(detail_resp.text)
-        job_post = (((detail_data or {}).get("props") or {}).get("pageProps") or {}).get("apiData", {}).get("jobPost") or {}
+        job_post = (
+            ((detail_data or {}).get("props") or {}).get("pageProps") or {}
+        ).get("apiData", {}).get("jobPost") or {}
         description_sections = job_post.get("description") or {}
-        description = strip_html(" ".join(v for v in description_sections.values() if isinstance(v, str)))
+        description = strip_html(
+            " ".join(v for v in description_sections.values() if isinstance(v, str))
+        )
 
         locations = rippling_locations(item)
-        location = ", ".join(loc["city"] or loc["state"] for loc in locations if loc["city"] or loc["state"])
-        workplace_types = {l.get("workplaceType") for l in item.get("locations") or []}
-        workplace_type = RIPPLING_WORKPLACE_TYPE.get(next(iter(workplace_types), ""), "") if len(workplace_types) == 1 else ""
+        location = ", ".join(
+            loc["city"] or loc["state"]
+            for loc in locations
+            if loc["city"] or loc["state"]
+        )
+        workplace_types = {
+            loc.get("workplaceType") for loc in item.get("locations") or []
+        }
+        workplace_type = (
+            RIPPLING_WORKPLACE_TYPE.get(next(iter(workplace_types), ""), "")
+            if len(workplace_types) == 1
+            else ""
+        )
 
-        out.append({
-            "title": item.get("name", ""),
-            "location": location,
-            "url": item.get("url") or f"{board_url}/{job_id}",
-            "description": description,
-            "posted_at": None,  # not present anywhere in the board or detail payload
-            "workplace_type": workplace_type,
-            "locations": locations,
-        })
+        out.append(
+            {
+                "title": item.get("name", ""),
+                "location": location,
+                "url": item.get("url") or f"{board_url}/{job_id}",
+                "description": description,
+                "posted_at": None,  # not present anywhere in the board or detail payload
+                "workplace_type": workplace_type,
+                "locations": locations,
+            }
+        )
     return out
 
 
@@ -823,19 +927,32 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--platform", choices=list(FETCHERS.keys()), default=None)
-        parser.add_argument("--rps", type=float, default=None, help="override the per-platform default rate limit")
-        parser.add_argument("--limit", type=int, default=None, help="only process the first N companies (per platform)")
         parser.add_argument(
-            "--company-ids-file", default=None,
+            "--rps",
+            type=float,
+            default=None,
+            help="override the per-platform default rate limit",
+        )
+        parser.add_argument(
+            "--limit",
+            type=int,
+            default=None,
+            help="only process the first N companies (per platform)",
+        )
+        parser.add_argument(
+            "--company-ids-file",
+            default=None,
             help="path to a file of newline-separated Company ids -- restricts the run to just those companies "
-                 "instead of every company on the platform",
+            "instead of every company on the platform",
         )
 
     def handle(self, *args, **options):
         session = requests.Session()
         session.headers["User-Agent"] = USER_AGENT
 
-        platforms = [options["platform"]] if options["platform"] else list(FETCHERS.keys())
+        platforms = (
+            [options["platform"]] if options["platform"] else list(FETCHERS.keys())
+        )
 
         company_ids = None
         if options["company_ids_file"]:
@@ -847,12 +964,18 @@ class Command(BaseCommand):
             rps = options["rps"] or PLATFORM_RPS[platform]
             limiter = RateLimiter(rps)
             self.stdout.write(f"[{platform}] rate limit: {rps} req/s")
-            companies = Company.objects.filter(ats_platform=platform, is_invalid=False).order_by("slug")
+            companies = Company.objects.filter(
+                ats_platform=platform, is_invalid=False
+            ).order_by("slug")
             if company_ids is not None:
                 companies = companies.filter(id__in=company_ids)
-            skipped_invalid = Company.objects.filter(ats_platform=platform, is_invalid=True).count()
+            skipped_invalid = Company.objects.filter(
+                ats_platform=platform, is_invalid=True
+            ).count()
             if skipped_invalid:
-                self.stdout.write(f"[{platform}] skipping {skipped_invalid} already-known-invalid companies")
+                self.stdout.write(
+                    f"[{platform}] skipping {skipped_invalid} already-known-invalid companies"
+                )
             if options["limit"]:
                 companies = companies[: options["limit"]]
 
@@ -870,7 +993,9 @@ class Command(BaseCommand):
                 result = fetch_and_upsert_company(session, company, fetch)
 
                 if "error" in result:
-                    self.stderr.write(f"[{platform}] {company.slug}: request failed ({result['error']})")
+                    self.stderr.write(
+                        f"[{platform}] {company.slug}: request failed ({result['error']})"
+                    )
                     continue
                 if result.get("newly_invalid"):
                     newly_invalid += 1

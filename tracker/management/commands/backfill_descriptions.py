@@ -36,10 +36,14 @@ LOCK_PATH = Path(settings.BASE_DIR) / "logs" / "pipeline.lock"
 def _pid_alive(pid: int) -> bool:
     try:
         import psutil  # noqa: PLC0415
+
         return psutil.pid_exists(pid)
     except ImportError:
         import subprocess  # noqa: PLC0415
-        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True).stdout
+
+        out = subprocess.run(
+            ["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True
+        ).stdout
         return str(pid) in out
 
 
@@ -48,8 +52,11 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--batch-size", type=int, default=2000)
-        parser.add_argument("--assume-locked", action="store_true",
-                            help="the caller already holds logs/pipeline.lock; don't take or release it")
+        parser.add_argument(
+            "--assume-locked",
+            action="store_true",
+            help="the caller already holds logs/pipeline.lock; don't take or release it",
+        )
 
     def handle(self, *args, batch_size, assume_locked, **opts):
         took_lock = False
@@ -57,7 +64,9 @@ class Command(BaseCommand):
             if LOCK_PATH.exists():
                 owner = LOCK_PATH.read_text().strip()
                 if owner.isdigit() and _pid_alive(int(owner)):
-                    raise CommandError(f"pipeline lock held by pid {owner}; wait for that run to finish")
+                    raise CommandError(
+                        f"pipeline lock held by pid {owner}; wait for that run to finish"
+                    )
             LOCK_PATH.write_text(str(os.getpid()))
             took_lock = True
         try:
@@ -72,7 +81,9 @@ class Command(BaseCommand):
             f"CREATE TABLE IF NOT EXISTS {BACKFILL_TABLE} ("
             "posting_id varchar(64) PRIMARY KEY, posting_rowid integer NOT NULL, content_id varchar(64) NOT NULL)"
         )
-        cur.execute(f"SELECT COALESCE(MAX(posting_rowid), 0), COUNT(*) FROM {BACKFILL_TABLE}")
+        cur.execute(
+            f"SELECT COALESCE(MAX(posting_rowid), 0), COUNT(*) FROM {BACKFILL_TABLE}"
+        )
         last_rowid, done = cur.fetchone()
         cur.execute("SELECT COALESCE(MAX(rowid), 0) FROM tracker_posting")
         max_rowid = cur.fetchone()[0]
@@ -101,7 +112,9 @@ class Command(BaseCommand):
                     new_rows[text_hash] = PostingDescription.build(text, text_hash)
             with transaction.atomic():
                 if new_rows:
-                    PostingDescription.objects.bulk_create(new_rows.values(), ignore_conflicts=True)
+                    PostingDescription.objects.bulk_create(
+                        new_rows.values(), ignore_conflicts=True
+                    )
                 cur.executemany(
                     f"INSERT OR REPLACE INTO {BACKFILL_TABLE} (posting_id, posting_rowid, content_id) VALUES (%s, %s, %s)",
                     links,
@@ -112,16 +125,19 @@ class Command(BaseCommand):
             last_rowid = batch[-1][0]
             if processed % (batch_size * 25) == 0:
                 rate = processed / max(time.monotonic() - started, 1e-9)
-                left = max(max_rowid - last_rowid, 0)
                 self.stdout.write(
                     f"  rowid {last_rowid}/{max_rowid}: {processed} postings this run, "
                     f"{created} new descriptions, {rate:.0f}/s"
                 )
                 self.stdout.flush()
 
-        cur.execute(f"SELECT COUNT(*), COUNT(DISTINCT content_id) FROM {BACKFILL_TABLE}")
+        cur.execute(
+            f"SELECT COUNT(*), COUNT(DISTINCT content_id) FROM {BACKFILL_TABLE}"
+        )
         total, distinct = cur.fetchone()
-        self.stdout.write(self.style.SUCCESS(
-            f"done: {processed} postings this run, {created} new descriptions; "
-            f"{total} postings mapped to {distinct} distinct descriptions"
-        ))
+        self.stdout.write(
+            self.style.SUCCESS(
+                f"done: {processed} postings this run, {created} new descriptions; "
+                f"{total} postings mapped to {distinct} distinct descriptions"
+            )
+        )

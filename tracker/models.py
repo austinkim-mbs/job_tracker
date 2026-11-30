@@ -17,8 +17,20 @@ from tracker.features import description_hash, extract_features, to_plain_text
 # every one of that company's jobs onto the same canonical URL/hash, so only
 # the last-fetched job survived each upsert. See gh_jid incident: MongoDB
 # showed 1 stored posting against 406 live ones until this was fixed.
-TRACKING_PARAMS = {"utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content",
-                    "gh_src", "ref", "source", "trk", "_ga", "mc_cid", "mc_eid"}
+TRACKING_PARAMS = {
+    "utm_source",
+    "utm_medium",
+    "utm_campaign",
+    "utm_term",
+    "utm_content",
+    "gh_src",
+    "ref",
+    "source",
+    "trk",
+    "_ga",
+    "mc_cid",
+    "mc_eid",
+}
 
 
 def canonicalize_url(url: str) -> str:
@@ -29,7 +41,8 @@ def canonicalize_url(url: str) -> str:
     parts = urlsplit(url)
     path = parts.path.rstrip("/")
     kept = sorted(
-        (k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)
+        (k, v)
+        for k, v in parse_qsl(parts.query, keep_blank_values=True)
         if k.lower() not in TRACKING_PARAMS
     )
     query = urlencode(kept)
@@ -55,7 +68,9 @@ class Company(models.Model):
     # name -- name starts as a best-effort derivation from the slug and can be
     # corrected later (e.g. via the admin, or once we scrape the board itself).
     name = models.CharField(max_length=255, blank=True, default="")
-    ats_platform = models.CharField(max_length=50)  # "ashby" | "greenhouse" | "lever" | "smartrecruiters" | "workable" | "gem" | "breezy" | "rippling"
+    ats_platform = models.CharField(
+        max_length=50
+    )  # "ashby" | "greenhouse" | "lever" | "smartrecruiters" | "workable" | "gem" | "breezy" | "rippling"
     slug = models.CharField(max_length=255)  # the ATS board slug
     # Set when the ATS API itself rejects this slug (non-200 / malformed
     # response) -- i.e. the slug doesn't correspond to a real board at all.
@@ -73,7 +88,9 @@ class Company(models.Model):
     # by a human (admin, management command); nothing in the codebase clears
     # or auto-computes it -- unlike last_us_engineering_posting_at below,
     # this is a manual curation signal, not a derived one.
-    preference_rank = models.PositiveSmallIntegerField(null=True, blank=True, default=None)
+    preference_rank = models.PositiveSmallIntegerField(
+        null=True, blank=True, default=None
+    )
     # Stamped by fetch_postings whenever an engineering-titled (broad sense --
     # see location_utils.is_engineering_title) posting classified as US-located
     # is upserted for this company. Deliberately a timestamp, not a boolean:
@@ -104,8 +121,11 @@ class Location(models.Model):
     the same one."""
 
     REGION_CHOICES = [
-        ("us", "US"), ("europe", "Europe"), ("other", "Other"),
-        ("remote", "Remote"), ("unknown", "Unknown"),
+        ("us", "US"),
+        ("europe", "Europe"),
+        ("other", "Other"),
+        ("remote", "Remote"),
+        ("unknown", "Unknown"),
     ]
 
     city = models.CharField(max_length=255)
@@ -162,7 +182,11 @@ class PostingDescription(models.Model):
 
     @classmethod
     def build(cls, text: str, text_hash: str | None = None) -> "PostingDescription":
-        return cls(hash=text_hash or description_hash(text), text=text, **extract_features(text))
+        return cls(
+            hash=text_hash or description_hash(text),
+            text=text,
+            **extract_features(text),
+        )
 
     def __str__(self):
         return f"{self.hash[:12]} ({self.text_len} chars)"
@@ -172,7 +196,9 @@ def _has_location(loc: dict) -> bool:
     # Empty city is meaningful for "remote"/"other"/bare-country entries
     # (region-only classification, no specific city) -- only skip a dict
     # that's entirely empty (nothing to record).
-    return bool(loc.get("city") or loc.get("state") or loc.get("country") or loc.get("region"))
+    return bool(
+        loc.get("city") or loc.get("state") or loc.get("country") or loc.get("region")
+    )
 
 
 def _location_key(loc: dict) -> tuple[str, str, str]:
@@ -180,9 +206,20 @@ def _location_key(loc: dict) -> tuple[str, str, str]:
 
 
 class PostingManager(models.Manager):
-    def upsert(self, *, company: Company, title: str, url: str, location: str = "", description: str = "",
-               avg_comp: int | None = None, lowest_comp: int | None = None,
-               posted_at=None, workplace_type: str = "", locations: list[dict] | None = None):
+    def upsert(
+        self,
+        *,
+        company: Company,
+        title: str,
+        url: str,
+        location: str = "",
+        description: str = "",
+        avg_comp: int | None = None,
+        lowest_comp: int | None = None,
+        posted_at=None,
+        workplace_type: str = "",
+        locations: list[dict] | None = None,
+    ):
         """Create or update one posting keyed by a hash of (platform, company
         slug, canonicalized url). Re-discovering the same posting through a
         different tracking-param variant of the URL resolves to the same row.
@@ -197,11 +234,22 @@ class PostingManager(models.Manager):
         fetcher has structured location data to offer.
 
         Same code path as bulk_upsert(), one row at a time."""
-        self.bulk_upsert([{
-            "company": company, "title": title, "url": url, "location": location,
-            "description": description, "avg_comp": avg_comp, "lowest_comp": lowest_comp,
-            "posted_at": posted_at, "workplace_type": workplace_type, "locations": locations,
-        }])
+        self.bulk_upsert(
+            [
+                {
+                    "company": company,
+                    "title": title,
+                    "url": url,
+                    "location": location,
+                    "description": description,
+                    "avg_comp": avg_comp,
+                    "lowest_comp": lowest_comp,
+                    "posted_at": posted_at,
+                    "workplace_type": workplace_type,
+                    "locations": locations,
+                }
+            ]
+        )
         return self.get(id=posting_hash(company, url))
 
     def bulk_upsert(self, rows: list[dict], location_cache: dict | None = None) -> int:
@@ -257,7 +305,9 @@ class PostingManager(models.Manager):
                     continue
                 needed[_location_key(loc)] = loc.get("region", "unknown")
 
-        uncached = {key: region for key, region in needed.items() if key not in location_cache}
+        uncached = {
+            key: region for key, region in needed.items() if key not in location_cache
+        }
         if uncached:
             # Chunked rather than one Q() OR-chain over every uncached tuple --
             # a single batch can need enough distinct locations that the combined
@@ -267,7 +317,7 @@ class PostingManager(models.Manager):
             CHUNK_SIZE = 200
             uncached_keys = list(uncached)
             for i in range(0, len(uncached_keys), CHUNK_SIZE):
-                chunk = uncached_keys[i:i + CHUNK_SIZE]
+                chunk = uncached_keys[i : i + CHUNK_SIZE]
                 existing_q = models.Q()
                 for city, state, country in chunk:
                     existing_q |= models.Q(city=city, state=state, country=country)
@@ -276,17 +326,28 @@ class PostingManager(models.Manager):
 
             missing = [key for key in uncached if key not in location_cache]
             if missing:
-                created = Location.objects.bulk_create([
-                    Location(city=city, state=state, country=country, region=uncached[(city, state, country)])
-                    for city, state, country in missing
-                ])
+                created = Location.objects.bulk_create(
+                    [
+                        Location(
+                            city=city,
+                            state=state,
+                            country=country,
+                            region=uncached[(city, state, country)],
+                        )
+                        for city, state, country in missing
+                    ]
+                )
                 for loc in created:
                     location_cache[(loc.city, loc.state, loc.country)] = loc
 
             # Region may have been learned since a location row was first
             # created (e.g. classifier improvements) -- keep it current.
-            stale = [loc for key, loc in location_cache.items()
-                     if needed.get(key) not in (None, "unknown") and loc.region != needed[key]]
+            stale = [
+                loc
+                for key, loc in location_cache.items()
+                if needed.get(key) not in (None, "unknown")
+                and loc.region != needed[key]
+            ]
             for loc in stale:
                 loc.region = needed[(loc.city, loc.state, loc.country)]
             if stale:
@@ -305,9 +366,15 @@ class PostingManager(models.Manager):
             latest[posting_hash(row["company"], row["url"])] = (row, text_hash)
             new_descriptions.setdefault(text_hash, text)
         stored = set(
-            PostingDescription.objects.filter(hash__in=list(new_descriptions)).values_list("hash", flat=True)
+            PostingDescription.objects.filter(
+                hash__in=list(new_descriptions)
+            ).values_list("hash", flat=True)
         )
-        to_create = [PostingDescription.build(text, h) for h, text in new_descriptions.items() if h not in stored]
+        to_create = [
+            PostingDescription.build(text, h)
+            for h, text in new_descriptions.items()
+            if h not in stored
+        ]
         if to_create:
             PostingDescription.objects.bulk_create(to_create, ignore_conflicts=True)
 
@@ -319,14 +386,33 @@ class PostingManager(models.Manager):
         # from ever advancing on re-upserted postings (caught via a
         # before/after staleness check showing 0 "confirmed still live"
         # postings after a real ingest run).
-        compared = ["company_id", "title", "location", "url", "content_id",
-                    "avg_comp", "lowest_comp", "posted_at", "workplace_type"]
-        mutable_fields = ["company", "title", "location", "url", "content",
-                          "avg_comp", "lowest_comp", "posted_at", "workplace_type", "last_seen"]
+        compared = [
+            "company_id",
+            "title",
+            "location",
+            "url",
+            "content_id",
+            "avg_comp",
+            "lowest_comp",
+            "posted_at",
+            "workplace_type",
+        ]
+        mutable_fields = [
+            "company",
+            "title",
+            "location",
+            "url",
+            "content",
+            "avg_comp",
+            "lowest_comp",
+            "posted_at",
+            "workplace_type",
+            "last_seen",
+        ]
         ids = list(latest)
         existing = {}
         for i in range(0, len(ids), 500):
-            for r in self.filter(id__in=ids[i:i + 500]).values("id", *compared):
+            for r in self.filter(id__in=ids[i : i + 500]).values("id", *compared):
                 existing[r["id"]] = r
 
         changed, unchanged_ids = [], []
@@ -338,10 +424,15 @@ class PostingManager(models.Manager):
                 # comparison against the stored (aware) value meaningful.
                 posted_at = timezone.make_aware(posted_at)
             wanted = {
-                "company_id": row["company"].id, "title": row["title"],
-                "location": row.get("location", ""), "url": row["url"], "content_id": text_hash,
-                "avg_comp": row.get("avg_comp"), "lowest_comp": row.get("lowest_comp"),
-                "posted_at": posted_at, "workplace_type": row.get("workplace_type", ""),
+                "company_id": row["company"].id,
+                "title": row["title"],
+                "location": row.get("location", ""),
+                "url": row["url"],
+                "content_id": text_hash,
+                "avg_comp": row.get("avg_comp"),
+                "lowest_comp": row.get("lowest_comp"),
+                "posted_at": posted_at,
+                "workplace_type": row.get("workplace_type", ""),
             }
             current = existing.get(posting_id)
             if current is not None and all(current[k] == wanted[k] for k in compared):
@@ -350,16 +441,25 @@ class PostingManager(models.Manager):
                 changed.append(Posting(id=posting_id, **wanted))
 
         if changed:
-            self.bulk_create(changed, update_conflicts=True, unique_fields=["id"], update_fields=mutable_fields)
+            self.bulk_create(
+                changed,
+                update_conflicts=True,
+                unique_fields=["id"],
+                update_fields=mutable_fields,
+            )
         if unchanged_ids:
             # .update() skips auto_now, so last_seen is set explicitly.
             now = timezone.now()
             for i in range(0, len(unchanged_ids), 500):
-                self.filter(id__in=unchanged_ids[i:i + 500]).update(last_seen=now)
+                self.filter(id__in=unchanged_ids[i : i + 500]).update(last_seen=now)
 
         # Pass 4: location links, rewritten only where the set changed. Every
         # Location lookup is a cache hit from pass 1.
-        with_locations = {pid: row for pid, (row, _) in latest.items() if row.get("locations") is not None}
+        with_locations = {
+            pid: row
+            for pid, (row, _) in latest.items()
+            if row.get("locations") is not None
+        }
         if not with_locations:
             return
         through = Posting.locations.through
@@ -367,25 +467,33 @@ class PostingManager(models.Manager):
         loc_ids = list(with_locations)
         for i in range(0, len(loc_ids), 500):
             for posting_id, location_id in through.objects.filter(
-                posting_id__in=loc_ids[i:i + 500]
+                posting_id__in=loc_ids[i : i + 500]
             ).values_list("posting_id", "location_id"):
                 current_links[posting_id].add(location_id)
 
         relink, new_links = [], []
         for posting_id, row in with_locations.items():
-            wanted = {location_cache[_location_key(loc)].id for loc in row["locations"] if _has_location(loc)}
+            wanted = {
+                location_cache[_location_key(loc)].id
+                for loc in row["locations"]
+                if _has_location(loc)
+            }
             if wanted != current_links.get(posting_id, set()):
                 relink.append(posting_id)
-                new_links += [through(posting_id=posting_id, location_id=lid) for lid in wanted]
+                new_links += [
+                    through(posting_id=posting_id, location_id=lid) for lid in wanted
+                ]
         for i in range(0, len(relink), 500):
-            through.objects.filter(posting_id__in=relink[i:i + 500]).delete()
+            through.objects.filter(posting_id__in=relink[i : i + 500]).delete()
         if new_links:
             through.objects.bulk_create(new_links)
 
 
 class Posting(models.Model):
     id = models.CharField(max_length=64, primary_key=True, editable=False)
-    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="postings")
+    company = models.ForeignKey(
+        Company, on_delete=models.CASCADE, related_name="postings"
+    )
     title = models.CharField(max_length=500)
     location = models.CharField(max_length=255, blank=True)
     url = models.URLField(max_length=1000)
@@ -394,8 +502,14 @@ class Posting(models.Model):
     # query read every description off disk. Indexed via Meta.indexes, not
     # db_index, so the migration could add the column without an index build
     # over the old wide table.
-    content = models.ForeignKey(PostingDescription, on_delete=models.PROTECT, related_name="postings",
-                                null=True, blank=True, db_index=False)
+    content = models.ForeignKey(
+        PostingDescription,
+        on_delete=models.PROTECT,
+        related_name="postings",
+        null=True,
+        blank=True,
+        db_index=False,
+    )
     # Comp as advertised on the listing itself (parsed from a stated range, e.g.
     # "$140k - $180k" -> avg_comp=160000, lowest_comp=140000).
     avg_comp = models.PositiveIntegerField(null=True, blank=True)
@@ -419,17 +533,23 @@ class Posting(models.Model):
     # clears keywords but is a weak substantive match, or vice versa). Null
     # until scored; nothing recomputes these automatically.
     ats_score = models.PositiveSmallIntegerField(null=True, blank=True, default=None)
-    recruiter_fit_score = models.PositiveSmallIntegerField(null=True, blank=True, default=None)
+    recruiter_fit_score = models.PositiveSmallIntegerField(
+        null=True, blank=True, default=None
+    )
     # Stage-2 (resume_scorer.py) only: how appealing the role is -- comp,
     # scope, product, career direction -- scored separately so it never
     # pulls recruiter_fit_score ("can I get an interview?") off its bands.
-    desirability_score = models.PositiveSmallIntegerField(null=True, blank=True, default=None)
+    desirability_score = models.PositiveSmallIntegerField(
+        null=True, blank=True, default=None
+    )
     # Which scorer wrote the fields above, e.g. "stage2-v1:claude-sonnet-4-6".
     # Null for scores from earlier manual /score-job sessions, which use a
     # different rubric and aren't directly comparable. Nullable (not blank-string)
     # so SQLite adds it with a plain ALTER TABLE ADD COLUMN instead of rebuilding
     # the whole multi-GB posting table.
-    fit_scorer_version = models.CharField(max_length=64, null=True, blank=True, default=None)
+    fit_scorer_version = models.CharField(
+        max_length=64, null=True, blank=True, default=None
+    )
     # Full prompt output (stack/keyword table, requirements walk, real gaps,
     # bottom line) -- the two scores above are just the headline numbers.
     fit_notes = models.TextField(blank=True, default="")
@@ -447,7 +567,9 @@ class Posting(models.Model):
         ("hybrid", "Hybrid"),
         ("other", "Other/Non-Engineering"),
     ]
-    role_type = models.CharField(max_length=20, blank=True, default="", choices=ROLE_TYPE_CHOICES)
+    role_type = models.CharField(
+        max_length=20, blank=True, default="", choices=ROLE_TYPE_CHOICES
+    )
     # When the user marked this posting as reviewed on the SWE market dashboard
     # (row checkmark, or bulk on expanding a company). Null = not seen. Written
     # via queryset .update() so it never bumps last_seen's auto_now.
@@ -483,14 +605,25 @@ class Posting(models.Model):
             # keys each job by slugified "title location", e.g. "Applied AI
             # Engineer, Startups" / "Tokyo, Japan" ->
             # openai.com/careers/applied-ai-engineer-startups-tokyo-japan/
-            slug = re.sub(r"[^a-z0-9]+", "-", f"{self.title} {self.location}".lower()).strip("-")
+            slug = re.sub(
+                r"[^a-z0-9]+", "-", f"{self.title} {self.location}".lower()
+            ).strip("-")
             return f"https://openai.com/careers/{slug}/"
         return self.url
 
 
 class ApplicationManager(models.Manager):
-    def upsert(self, *, posting: Posting, date_applied, status: str = "Applied",
-               avg_comp: int | None = None, lowest_comp: int | None = None, ats_score=None, notes: str = ""):
+    def upsert(
+        self,
+        *,
+        posting: Posting,
+        date_applied,
+        status: str = "Applied",
+        avg_comp: int | None = None,
+        lowest_comp: int | None = None,
+        ats_score=None,
+        notes: str = "",
+    ):
         """Create or update an application keyed by a hash of (posting id, date
         applied). Reprocessing the same application event twice — e.g. the Gmail
         poller and the crawler both seeing it — collapses to one row instead of
@@ -514,7 +647,9 @@ class ApplicationManager(models.Manager):
 
 class Application(models.Model):
     id = models.CharField(max_length=64, primary_key=True, editable=False)
-    posting = models.ForeignKey(Posting, on_delete=models.CASCADE, related_name="applications")
+    posting = models.ForeignKey(
+        Posting, on_delete=models.CASCADE, related_name="applications"
+    )
     date_applied = models.DateField()
     status = models.CharField(max_length=20, default="Applied")
     # What was actually discussed/offered for this specific application -- can
@@ -532,7 +667,9 @@ class Application(models.Model):
     objects = ApplicationManager()
 
     def __str__(self):
-        return f"{self.posting.title} @ {self.posting.company.name} ({self.date_applied})"
+        return (
+            f"{self.posting.title} @ {self.posting.company.name} ({self.date_applied})"
+        )
 
 
 class InterviewStage(models.Model):
@@ -544,7 +681,9 @@ class InterviewStage(models.Model):
         ("onsite", "Onsite"),
     ]
 
-    application = models.ForeignKey(Application, on_delete=models.CASCADE, related_name="interview_stages")
+    application = models.ForeignKey(
+        Application, on_delete=models.CASCADE, related_name="interview_stages"
+    )
     stage = models.CharField(max_length=20, choices=STAGE_CHOICES)
     date_updated = models.DateTimeField()
     date_ended = models.DateTimeField(null=True, blank=True)

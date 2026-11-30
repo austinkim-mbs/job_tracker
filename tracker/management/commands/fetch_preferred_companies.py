@@ -40,27 +40,44 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument(
-            "--tier", type=int, choices=[1, 2, 3], default=None,
+            "--tier",
+            type=int,
+            choices=[1, 2, 3],
+            default=None,
             help="only refresh this preference tier instead of the whole watchlist",
         )
         parser.add_argument(
-            "--platform", choices=list(FETCHERS.keys()), default=None,
+            "--platform",
+            choices=list(FETCHERS.keys()),
+            default=None,
             help="only refresh this ATS platform instead of the whole watchlist",
         )
         parser.add_argument(
-            "--exclude-platform", choices=list(FETCHERS.keys()), action="append", default=None,
+            "--exclude-platform",
+            choices=list(FETCHERS.keys()),
+            action="append",
+            default=None,
             help="skip this ATS platform (repeatable); mutually exclusive with --platform. Useful for "
-                 "running a slow platform like gem in its own separate invocation so it doesn't hold up "
-                 "the rest of the watchlist.",
+            "running a slow platform like gem in its own separate invocation so it doesn't hold up "
+            "the rest of the watchlist.",
         )
-        parser.add_argument("--rps", type=float, default=None, help="override every platform's default rate limit")
+        parser.add_argument(
+            "--rps",
+            type=float,
+            default=None,
+            help="override every platform's default rate limit",
+        )
 
     def handle(self, *args, **options):
         if options["platform"] and options["exclude_platform"]:
-            self.stderr.write("--platform and --exclude-platform are mutually exclusive")
+            self.stderr.write(
+                "--platform and --exclude-platform are mutually exclusive"
+            )
             return
 
-        companies = Company.objects.filter(preference_rank__isnull=False, is_invalid=False)
+        companies = Company.objects.filter(
+            preference_rank__isnull=False, is_invalid=False
+        )
         if options["tier"] is not None:
             companies = companies.filter(preference_rank=options["tier"])
 
@@ -88,28 +105,43 @@ class Command(BaseCommand):
 
                 dump_path = os.path.join(tmpdir, f"dump_{platform}.jsonl")
                 cmd = [
-                    sys.executable, "manage.py", "dump_postings",
-                    "--platform", platform, "--company-ids-file", ids_path, "--out", dump_path,
+                    sys.executable,
+                    "manage.py",
+                    "dump_postings",
+                    "--platform",
+                    platform,
+                    "--company-ids-file",
+                    ids_path,
+                    "--out",
+                    dump_path,
                 ]
                 if options["rps"]:
                     cmd += ["--rps", str(options["rps"])]
 
-                self.stdout.write(f"[{platform}] {len(ids)} watchlist companies -- dumping...")
+                self.stdout.write(
+                    f"[{platform}] {len(ids)} watchlist companies -- dumping..."
+                )
                 procs.append((platform, subprocess.Popen(cmd)))
                 dump_paths[platform] = dump_path
 
             if not procs:
-                self.stdout.write("no ranked companies to refresh -- run rank_preferred_companies first")
+                self.stdout.write(
+                    "no ranked companies to refresh -- run rank_preferred_companies first"
+                )
                 return
 
             failed = [platform for platform, proc in procs if proc.wait() != 0]
             for platform in failed:
-                self.stderr.write(f"[{platform}] dump subprocess failed -- excluding it from this ingest")
+                self.stderr.write(
+                    f"[{platform}] dump subprocess failed -- excluding it from this ingest"
+                )
                 del dump_paths[platform]
 
             if not dump_paths:
                 self.stderr.write("every platform's dump failed -- nothing to ingest")
                 return
 
-            self.stdout.write(f"all dumps done ({len(dump_paths)} platform(s)) -- ingesting (single writer)...")
+            self.stdout.write(
+                f"all dumps done ({len(dump_paths)} platform(s)) -- ingesting (single writer)..."
+            )
             ingest_files(list(dump_paths.values()), stdout=self.stdout)
