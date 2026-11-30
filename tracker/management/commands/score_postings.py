@@ -41,9 +41,9 @@ class Command(BaseCommand):
 
         todo = []
         for p in qs.iterator():
-            if is_hardware_flavored_role(p.title, p.description):
+            if is_hardware_flavored_role(p.title, p.content):
                 continue
-            passed, _ = stage1_gate(p.title, p.description)
+            passed, _ = stage1_gate(p.title, p.content)
             if passed:
                 todo.append(p)
                 if len(todo) >= opts["limit"]:

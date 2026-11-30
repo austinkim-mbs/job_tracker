@@ -1,8 +1,12 @@
 import hashlib
 import re
+from collections import defaultdict
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from django.db import models
+from django.db import models, transaction
+from django.utils import timezone
+
+from tracker.features import description_hash, extract_features, to_plain_text
 
 # Query params known to be pure tracking noise, safe to strip so a
 # utm_source=... variant of a URL hashes the same as the bare one. Anything
@@ -119,70 +123,109 @@ class Location(models.Model):
         return ", ".join(p for p in (self.city, self.state, self.country) if p)
 
 
+class PostingDescription(models.Model):
+    """One job-description text, stored once per distinct content.
+
+    Keyed by a sha256 of the normalized plain text, so identical
+    descriptions (reposts, the same JD on several location-specific
+    postings) share one row, and an unchanged description on re-crawl costs
+    one primary-key lookup instead of a rewrite.
+
+    The fact columns are extracted once, when the row is created (see
+    tracker/features.py). Scores are not stored: they're computed at run
+    time from these facts plus the posting's title.
+
+    Rows are immutable -- a changed description is a new hash and a new
+    row. `manage.py prune_descriptions` removes rows no posting points at.
+    """
+
+    hash = models.CharField(max_length=64, primary_key=True, editable=False)
+    # Bumped when an extraction rule changes; `manage.py refresh_features`
+    # re-extracts older rows from `text`.
+    features_version = models.PositiveSmallIntegerField()
+    # Length of the single-line text the keyword rules match against (the
+    # Stage-1 "too short to score" check).
+    text_len = models.PositiveIntegerField()
+    # Description-level halves of rules that also look at the title -- see
+    # features.is_hardware_role / stage1_score and the dashboard's
+    # over-level filter.
+    hardware_signal = models.BooleanField()
+    overleveled_signal = models.BooleanField()
+    domain_signal = models.BooleanField()
+    # {"categories": [...], "mismatch": [...], "tags": [...], "ai_skills": [...]}
+    features = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+    # Last on purpose: SQLite stores a row's columns in order and spills a
+    # long row onto overflow pages, so keeping the text at the end lets
+    # queries over the fact columns skip reading it.
+    text = models.TextField(blank=True)
+
+    @classmethod
+    def build(cls, text: str, text_hash: str | None = None) -> "PostingDescription":
+        return cls(hash=text_hash or description_hash(text), text=text, **extract_features(text))
+
+    def __str__(self):
+        return f"{self.hash[:12]} ({self.text_len} chars)"
+
+
+def _has_location(loc: dict) -> bool:
+    # Empty city is meaningful for "remote"/"other"/bare-country entries
+    # (region-only classification, no specific city) -- only skip a dict
+    # that's entirely empty (nothing to record).
+    return bool(loc.get("city") or loc.get("state") or loc.get("country") or loc.get("region"))
+
+
+def _location_key(loc: dict) -> tuple[str, str, str]:
+    return loc.get("city", ""), loc.get("state", ""), loc.get("country", "")
+
+
 class PostingManager(models.Manager):
     def upsert(self, *, company: Company, title: str, url: str, location: str = "", description: str = "",
                avg_comp: int | None = None, lowest_comp: int | None = None,
                posted_at=None, workplace_type: str = "", locations: list[dict] | None = None):
-        """Create or update a posting keyed by a hash of (platform, company slug,
-        canonicalized url). Re-discovering the same posting through a different
-        tracking-param variant of the URL resolves to the same row.
+        """Create or update one posting keyed by a hash of (platform, company
+        slug, canonicalized url). Re-discovering the same posting through a
+        different tracking-param variant of the URL resolves to the same row.
 
-        `locations` is an optional list of {"city", "state", "country"} dicts
-        (state/country may be blank) -- each is resolved to a Location row and
-        the posting's locations m2m is set to match. Passing None leaves the
-        existing m2m links untouched, since not every ATS fetcher has
-        structured location data to offer."""
-        posting_id = posting_hash(company, url)
-        obj, _ = self.update_or_create(
-            id=posting_id,
-            defaults={
-                "company": company,
-                "title": title,
-                "location": location,
-                "url": url,
-                "description": description,
-                "avg_comp": avg_comp,
-                "lowest_comp": lowest_comp,
-                "posted_at": posted_at,
-                "workplace_type": workplace_type,
-            },
-        )
-        if locations is not None:
-            location_objs = []
-            for loc in locations:
-                # Empty city is meaningful for "remote"/"other"/bare-country
-                # entries (region-only classification, no specific city) --
-                # only skip a dict that's entirely empty (nothing to record).
-                if not (loc.get("city") or loc.get("state") or loc.get("country") or loc.get("region")):
-                    continue
-                city, state, country = loc.get("city", ""), loc.get("state", ""), loc.get("country", "")
-                existing = Location.objects.filter(city=city, state=state, country=country).first()
-                if existing:
-                    region = loc.get("region")
-                    if region and region != "unknown" and existing.region != region:
-                        existing.region = region
-                        existing.save(update_fields=["region"])
-                    location_objs.append(existing)
-                else:
-                    location_objs.append(Location.objects.create(
-                        city=city, state=state, country=country, region=loc.get("region", "unknown"),
-                    ))
-            obj.locations.set(location_objs)
-        return obj
+        `description` is the raw ATS text (plain, HTML or entity-escaped HTML);
+        it's normalized and stored in PostingDescription.
+
+        `locations` is an optional list of {"city", "state", "country",
+        "region"} dicts (state/country may be blank) -- each is resolved to a
+        Location row and the posting's locations m2m is set to match. Passing
+        None leaves the existing m2m links untouched, since not every ATS
+        fetcher has structured location data to offer.
+
+        Same code path as bulk_upsert(), one row at a time."""
+        self.bulk_upsert([{
+            "company": company, "title": title, "url": url, "location": location,
+            "description": description, "avg_comp": avg_comp, "lowest_comp": lowest_comp,
+            "posted_at": posted_at, "workplace_type": workplace_type, "locations": locations,
+        }])
+        return self.get(id=posting_hash(company, url))
 
     def bulk_upsert(self, rows: list[dict], location_cache: dict | None = None) -> int:
-        """Batch version of upsert() for the ingest_postings pipeline --
-        dump_postings fetches with no DB access at all (safe to run several
-        platforms concurrently), then this does the one-writer-only SQLite
-        work in large batches instead of one upsert() call (several
-        round-trips each) per posting.
+        """Batch upsert for the ingest_postings pipeline -- dump_postings
+        fetches with no DB access at all (safe to run several platforms
+        concurrently), then this does the one-writer-only SQLite work in
+        large batches.
 
         Each row is the same shape as upsert()'s kwargs: company, title, url,
-        location, description, avg_comp, lowest_comp, posted_at,
-        workplace_type, locations (list of {"city","state","country","region"}
-        dicts or None).
+        location, description (raw ATS text), avg_comp, lowest_comp,
+        posted_at, workplace_type, locations (list of
+        {"city","state","country","region"} dicts or None).
 
-        Returns the number of postings written. Location resolution is
+        Most of a routine ingest is postings that haven't changed since the
+        last crawl, so this only writes what did:
+          * a description is normalized and hashed; only a hash not already
+            stored gets a new PostingDescription row (with its facts
+            extracted once)
+          * a posting whose stored fields all match gets a single
+            `UPDATE ... SET last_seen` instead of a full row rewrite
+          * location links are only rewritten for postings whose set of
+            locations actually changed
+
+        Returns the number of postings in `rows`. Location resolution is
         cached -- a handful of cities (San Francisco, Remote, ...) recur
         across thousands of postings, so this turns thousands of individual
         get_or_create() round-trips into one lookup query plus one
@@ -199,17 +242,20 @@ class PostingManager(models.Manager):
             return 0
         if location_cache is None:
             location_cache = {}
+        with transaction.atomic():
+            self._bulk_upsert(rows, location_cache)
+        return len(rows)
 
+    def _bulk_upsert(self, rows: list[dict], location_cache: dict) -> None:
         # Pass 1: figure out every distinct location tuple this batch needs
         # that isn't already in the cache, resolve those in one query + one
         # bulk_create for whatever's still missing after that.
         needed = {}  # (city, state, country) -> region (last one wins if they disagree)
         for row in rows:
             for loc in row.get("locations") or []:
-                if not (loc.get("city") or loc.get("state") or loc.get("country") or loc.get("region")):
+                if not _has_location(loc):
                     continue
-                key = (loc.get("city", ""), loc.get("state", ""), loc.get("country", ""))
-                needed[key] = loc.get("region", "unknown")
+                needed[_location_key(loc)] = loc.get("region", "unknown")
 
         uncached = {key: region for key, region in needed.items() if key not in location_cache}
         if uncached:
@@ -246,49 +292,95 @@ class PostingManager(models.Manager):
             if stale:
                 Location.objects.bulk_update(stale, ["region"])
 
-        # Pass 2: build every Posting instance with its id precomputed (our
-        # PK is a deterministic hash, not autoincrement, so we already know
-        # it -- no need to round-trip through bulk_create's return value to
-        # find out what got written).
-        # last_seen (auto_now) is in this list deliberately -- bulk_create's
-        # ON CONFLICT DO UPDATE clause only touches columns named in
-        # update_fields, so omitting it here silently stopped last_seen from
-        # ever advancing on re-upserted postings (caught via a before/after
-        # staleness check showing 0 "confirmed still live" postings after a
-        # real ingest run that should have refreshed hundreds of thousands).
-        mutable_fields = ["company", "title", "location", "url", "description",
-                           "avg_comp", "lowest_comp", "posted_at", "workplace_type", "last_seen"]
-        instances = []
-        ids = []
+        # Pass 2: descriptions. Normalize + hash every row's text, then store
+        # (and extract facts for) only the hashes not already on file.
+        # A posting id can appear more than once in one batch (same job
+        # listed twice on a board); the last occurrence wins, as it did when
+        # every row was written in order.
+        latest = {}  # posting_id -> (row, description hash)
+        new_descriptions = {}
         for row in rows:
-            posting_id = posting_hash(row["company"], row["url"])
-            ids.append(posting_id)
-            instances.append(Posting(
-                id=posting_id, company=row["company"], title=row["title"],
-                location=row.get("location", ""), url=row["url"],
-                description=row.get("description", ""), avg_comp=row.get("avg_comp"),
-                lowest_comp=row.get("lowest_comp"), posted_at=row.get("posted_at"),
-                workplace_type=row.get("workplace_type", ""),
-            ))
+            text = to_plain_text(row.get("description", ""))
+            text_hash = description_hash(text)
+            latest[posting_hash(row["company"], row["url"])] = (row, text_hash)
+            new_descriptions.setdefault(text_hash, text)
+        stored = set(
+            PostingDescription.objects.filter(hash__in=list(new_descriptions)).values_list("hash", flat=True)
+        )
+        to_create = [PostingDescription.build(text, h) for h, text in new_descriptions.items() if h not in stored]
+        if to_create:
+            PostingDescription.objects.bulk_create(to_create, ignore_conflicts=True)
 
-        self.bulk_create(instances, update_conflicts=True, unique_fields=["id"], update_fields=mutable_fields)
+        # Pass 3: postings. Compare each against what's stored; unchanged
+        # ones only get last_seen bumped, new/changed ones are upserted.
+        # last_seen (auto_now) is in mutable_fields deliberately --
+        # bulk_create's ON CONFLICT DO UPDATE clause only touches columns
+        # named in update_fields, so omitting it silently stopped last_seen
+        # from ever advancing on re-upserted postings (caught via a
+        # before/after staleness check showing 0 "confirmed still live"
+        # postings after a real ingest run).
+        compared = ["company_id", "title", "location", "url", "content_id",
+                    "avg_comp", "lowest_comp", "posted_at", "workplace_type"]
+        mutable_fields = ["company", "title", "location", "url", "content",
+                          "avg_comp", "lowest_comp", "posted_at", "workplace_type", "last_seen"]
+        ids = list(latest)
+        existing = {}
+        for i in range(0, len(ids), 500):
+            for r in self.filter(id__in=ids[i:i + 500]).values("id", *compared):
+                existing[r["id"]] = r
 
-        # Pass 3: m2m links. Still one .set() per posting (locations.set()
-        # itself does the clear+add), but every Location lookup inside it is
-        # now a cache hit instead of a query, which is where the real
-        # per-posting cost was.
-        posting_by_id = {p.id: p for p in self.filter(id__in=ids)}
-        for row, posting_id in zip(rows, ids):
-            if row.get("locations") is None:
-                continue
-            location_objs = [
-                location_cache[(loc.get("city", ""), loc.get("state", ""), loc.get("country", ""))]
-                for loc in row["locations"]
-                if loc.get("city") or loc.get("state") or loc.get("country") or loc.get("region")
-            ]
-            posting_by_id[posting_id].locations.set(location_objs)
+        changed, unchanged_ids = [], []
+        for posting_id, (row, text_hash) in latest.items():
+            posted_at = row.get("posted_at")
+            if posted_at is not None and timezone.is_naive(posted_at):
+                # Some boards omit the offset. Saving would interpret it in
+                # the default timezone anyway; doing it here keeps the
+                # comparison against the stored (aware) value meaningful.
+                posted_at = timezone.make_aware(posted_at)
+            wanted = {
+                "company_id": row["company"].id, "title": row["title"],
+                "location": row.get("location", ""), "url": row["url"], "content_id": text_hash,
+                "avg_comp": row.get("avg_comp"), "lowest_comp": row.get("lowest_comp"),
+                "posted_at": posted_at, "workplace_type": row.get("workplace_type", ""),
+            }
+            current = existing.get(posting_id)
+            if current is not None and all(current[k] == wanted[k] for k in compared):
+                unchanged_ids.append(posting_id)
+            else:
+                changed.append(Posting(id=posting_id, **wanted))
 
-        return len(rows)
+        if changed:
+            self.bulk_create(changed, update_conflicts=True, unique_fields=["id"], update_fields=mutable_fields)
+        if unchanged_ids:
+            # .update() skips auto_now, so last_seen is set explicitly.
+            now = timezone.now()
+            for i in range(0, len(unchanged_ids), 500):
+                self.filter(id__in=unchanged_ids[i:i + 500]).update(last_seen=now)
+
+        # Pass 4: location links, rewritten only where the set changed. Every
+        # Location lookup is a cache hit from pass 1.
+        with_locations = {pid: row for pid, (row, _) in latest.items() if row.get("locations") is not None}
+        if not with_locations:
+            return
+        through = Posting.locations.through
+        current_links = defaultdict(set)
+        loc_ids = list(with_locations)
+        for i in range(0, len(loc_ids), 500):
+            for posting_id, location_id in through.objects.filter(
+                posting_id__in=loc_ids[i:i + 500]
+            ).values_list("posting_id", "location_id"):
+                current_links[posting_id].add(location_id)
+
+        relink, new_links = [], []
+        for posting_id, row in with_locations.items():
+            wanted = {location_cache[_location_key(loc)].id for loc in row["locations"] if _has_location(loc)}
+            if wanted != current_links.get(posting_id, set()):
+                relink.append(posting_id)
+                new_links += [through(posting_id=posting_id, location_id=lid) for lid in wanted]
+        for i in range(0, len(relink), 500):
+            through.objects.filter(posting_id__in=relink[i:i + 500]).delete()
+        if new_links:
+            through.objects.bulk_create(new_links)
 
 
 class Posting(models.Model):
@@ -297,7 +389,13 @@ class Posting(models.Model):
     title = models.CharField(max_length=500)
     location = models.CharField(max_length=255, blank=True)
     url = models.URLField(max_length=1000)
-    description = models.TextField(blank=True)
+    # The description lives in its own table (see PostingDescription) so this
+    # table stays narrow: when the text was inline here, every date-filtered
+    # query read every description off disk. Indexed via Meta.indexes, not
+    # db_index, so the migration could add the column without an index build
+    # over the old wide table.
+    content = models.ForeignKey(PostingDescription, on_delete=models.PROTECT, related_name="postings",
+                                null=True, blank=True, db_index=False)
     # Comp as advertised on the listing itself (parsed from a stated range, e.g.
     # "$140k - $180k" -> avg_comp=160000, lowest_comp=140000).
     avg_comp = models.PositiveIntegerField(null=True, blank=True)
@@ -353,14 +451,26 @@ class Posting(models.Model):
     # When the user marked this posting as reviewed on the SWE market dashboard
     # (row checkmark, or bulk on expanding a company). Null = not seen. Written
     # via queryset .update() so it never bumps last_seen's auto_now.
-    # Indexed: the dashboard fetches all seen ids on every load, and without the
-    # index that's a full scan of a multi-GB table (descriptions are inline).
+    # Indexed: the dashboard fetches all seen ids on every load.
     seen_at = models.DateTimeField(null=True, blank=True, default=None, db_index=True)
 
     objects = PostingManager()
 
+    class Meta:
+        indexes = [
+            models.Index(fields=["content"], name="posting_content_idx"),
+            # Every scorer/dashboard query filters on a posted_at window.
+            models.Index(fields=["posted_at"], name="posting_posted_at_idx"),
+        ]
+
     def __str__(self):
         return f"{self.title} @ {self.company.name}"
+
+    @property
+    def description_text(self) -> str:
+        """Plain-text job description ("" if none was stored). Loads the
+        PostingDescription row unless the queryset select_related it."""
+        return self.content.text if self.content_id else ""
 
     @property
     def public_url(self) -> str:

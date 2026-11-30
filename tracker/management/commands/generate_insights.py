@@ -109,7 +109,7 @@ class Command(BaseCommand):
         postings = list(
             Posting.objects.filter(TITLE_FILTER)
             .exclude(EXCLUDE_FILTER)
-            .select_related("company")
+            .select_related("company", "content")
             .order_by("-posted_at")[:limit]
         )
         if not postings:
@@ -119,7 +119,7 @@ class Command(BaseCommand):
         n = len(postings)
         scored = []
         for p in postings:
-            score, _ = score_posting(p.title, p.description)
+            score, _ = score_posting(p.title, p.content)
             scored.append((score, p))
 
         scores = [sc for sc, _ in scored]
@@ -134,7 +134,7 @@ class Command(BaseCommand):
         role_counts = Counter()
         industry_counts = Counter()
         for _, p in scored:
-            text = f"{p.title}\n{p.description}"
+            text = f"{p.title}\n{p.description_text}"
             for name, pattern in TECH_PATTERNS:
                 if re.search(pattern, text, re.IGNORECASE):
                     tech_counts[name] += 1

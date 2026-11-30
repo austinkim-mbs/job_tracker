@@ -81,21 +81,29 @@ once):
 - Any domain preference (e.g. biotech, fintech, no preference)
 
 **Tell the user up front this step is heuristic, not magic.** The scoring
-scripts in this repo (`score_bay_area_postings.py`,
-`score_biotech_postings.py`) are one-off, hand-tuned keyword/regex scorers —
-the candidate profile, location list, and title patterns are hardcoded
+script in this repo (`score_bay_area_postings.py`) is a one-off, hand-tuned
+keyword/regex scorer — the candidate profile, location list, and title patterns are hardcoded
 constants near the top of the file, not read from a config. There's no
 single settings knob that reshapes scoring for a new person.
 
-After collecting answers, offer to edit `score_bay_area_postings.py` to
-match:
-- `BAY_AREA_CITIES` → their location list (rename/generalize if their
-  target isn't the Bay Area at all — be upfront that the whole file is
-  Bay-Area-flavored and a genuinely different location target may be better
-  served by copying it to a new script than repurposing this one)
-- `SWE_TITLE_PATTERNS` / `DISQUALIFY_RE` → their target titles
-- `CATEGORY_KEYWORDS` → their tech stack
-- the module docstring's candidate-profile summary and `DOMAIN_BONUS_RE`
+After collecting answers, offer to edit the scorer to match. Title and
+location rules are in `score_bay_area_postings.py`; description keyword
+rules are in `tracker/features.py`:
+- `BAY_AREA_CITIES` (score_bay_area_postings.py) → their location list
+  (rename/generalize if their target isn't the Bay Area at all — be upfront
+  that the whole file is Bay-Area-flavored and a genuinely different
+  location target may be better served by copying it to a new script than
+  repurposing this one)
+- `SWE_TITLE_PATTERNS` / `DISQUALIFY_RE` (score_bay_area_postings.py) →
+  their target titles
+- `CATEGORY_KEYWORDS`, `STACK_MISMATCH_SIGNALS` and `DOMAIN_BONUS_RE`
+  (tracker/features.py) → their tech stack and domain
+- the candidate-profile summary in score_bay_area_postings.py's docstring
+
+Description keyword facts are extracted once per description and stored.
+After editing anything in `tracker/features.py` that feeds
+`extract_features()`, bump `FEATURES_VERSION` there and run
+`python manage.py refresh_features` so stored postings pick up the change.
 
 Make the edits, then say plainly: **expect to keep tuning this by hand** as
 false positives/negatives show up in scored output — it's regex, not ML.

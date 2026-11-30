@@ -19,8 +19,8 @@ scorers in this repo, don't confuse them:
   `interview_funnel/prompts/prep/stage2_scorer_prompt.md`), run in bulk by
   `manage.py score_postings` and by `poll_applications.py`; saves scores
   onto `Posting`. Not meant for ad-hoc use.
-- `score_bay_area_postings.py` / `score_biotech_postings.py` — deterministic
-  regex/keyword scorers over the whole `Posting` table for bulk CSV export
+- `score_bay_area_postings.py` — deterministic regex/keyword scorer over the
+  whole `Posting` table for bulk CSV export
   (see the `pull-new-jobs` skill).
 
 This skill instead applies **`interview_funnel/prompts/prep/ats_score_prompt.md`**

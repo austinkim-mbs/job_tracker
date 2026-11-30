@@ -79,8 +79,7 @@ default to:
 python score_bay_area_postings.py
 ```
 
-(`score_biotech_postings.py` exists for the biotech-scoped variant.) This is
-a deterministic keyword/regex scorer, not an LLM call — fast, free, safe to
+This is a deterministic keyword/regex scorer, not an LLM call — fast, free, safe to
 re-run. It writes a fresh CSV one directory above the repo root
 (`../bay_area_fullstack_postings_scored.csv` relative to this file) and
 overwrites the previous run's output.

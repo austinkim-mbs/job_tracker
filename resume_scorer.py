@@ -146,7 +146,7 @@ class ResumeScorer:
         elif posting.avg_comp:
             comp = f"${posting.avg_comp:,}"
         result = self.score(
-            posting.description, title=posting.title, location=posting.location,
+            posting.description_text, title=posting.title, location=posting.location,
             company=posting.company.name or posting.company.slug, comp=comp,
         )
         if save:
