@@ -19,5 +19,7 @@ from django.urls import include, path
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-    path('', include('interview_funnel.urls')),
+    path('swe/', include('tracker.urls')),
+    # Deprioritized (2026-11-30): interview_funnel is gitignored and unwired for now.
+    # path('', include('interview_funnel.urls')),
 ]

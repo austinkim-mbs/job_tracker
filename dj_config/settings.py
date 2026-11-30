@@ -45,7 +45,9 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'tracker',
-    'interview_funnel',
+    # Deprioritized (2026-11-30): interview_funnel is gitignored and unwired for
+    # now. Its tables stay in the database; re-add this line to bring it back.
+    # 'interview_funnel',
 ]
 
 MIDDLEWARE = [

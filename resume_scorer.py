@@ -1,6 +1,6 @@
 """
 Stage 2 calibrated scorer: a Claude read of one posting against the resume,
-using interview_funnel/prompts/prep/fit_scorer_prompt.md (requirements-first
+using tracker/prompts/fit_scorer_prompt.md (requirements-first
 knockout checks, four-part score with caps; stage2_scorer_prompt.md is v1) (calibrated
 recruiter-fit bands, transferable full-stack rule, role_type, separate
 desirability score). Stage 1 (score_bay_area_postings.py) decides which
@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 from config import ANTHROPIC_API_KEY, RESUME_PATH
 
 MODEL = "claude-sonnet-4-6"
-PROMPT_PATH = Path(__file__).resolve().parent / "interview_funnel" / "prompts" / "prep" / "fit_scorer_prompt.md"
+PROMPT_PATH = Path(__file__).resolve().parent / "tracker" / "prompts" / "fit_scorer_prompt.md"
 PROMPT_VERSION = "stage2-v2"
 SCORER_VERSION = f"{PROMPT_VERSION}:{MODEL}"
 

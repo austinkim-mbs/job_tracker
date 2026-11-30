@@ -39,3 +39,8 @@ interview_funnel/eval/job_app_confirmation_emails_anonymized.csv
 # generated exports / scratch copies of postings
 unranked_companies.csv
 vantagescore_*.txt
+
+# Deprioritized for now (2026-11-30): the interview prep app, unwired in
+# dj_config/settings.py and urls.py
+interview_funnel/
+eval_classifier.py
