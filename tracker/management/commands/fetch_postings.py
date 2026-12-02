@@ -13,7 +13,7 @@ from config import CRAWLER_USER_AGENT
 from job_crawler import RateLimiter
 from tracker.location_utils import (
     classify_location,
-    classify_location_dict,
+    expand_location_dict,
     is_engineering_title,
 )
 from tracker.models import Company, Posting
@@ -78,7 +78,7 @@ def fetch_and_upsert_company(session, company, fetch) -> dict:
         avg_comp, lowest_comp = parse_comp_range(p["description"])
         raw_locations = p.get("locations")
         enriched_locations = (
-            [classify_location_dict(loc) for loc in raw_locations]
+            [d for loc in raw_locations for d in expand_location_dict(loc)]
             if raw_locations is not None
             else None
         )

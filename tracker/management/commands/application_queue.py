@@ -42,14 +42,22 @@ from tracker.location_utils import (
     EUROPE_CITY_RE,
     EUROPE_COUNTRY_RE,
     EUROPE_REGION_WORD_RE,
-    OTHER_RE,
+    OTHER_CITY_RE,
+    OTHER_COUNTRY_RE,
     US_STATES,
     classify_location,
+    fold,
 )
 from tracker.models import Application, Posting
 
 OUT_PATH = os.path.join(
-    os.path.dirname(__file__), "..", "..", "..", "..", "application_queue.csv"
+    os.path.dirname(os.path.abspath(__file__)),
+    "..",
+    "..",
+    "..",
+    "scratch",
+    "exports",
+    "application_queue.csv",
 )
 
 TIER1_STATES = {"CA", "NY"}
@@ -72,9 +80,12 @@ def norm_state(state: str) -> str:
 
 
 def remote_is_non_us(raw: str) -> bool:
+    # location_utils matches on accent-folded text ("Montréal", "São Paulo")
+    raw = fold(raw)
     return bool(
         NON_US_REMOTE_RE.search(raw)
-        or OTHER_RE.search(raw)
+        or OTHER_COUNTRY_RE.search(raw)
+        or OTHER_CITY_RE.search(raw)
         or EUROPE_COUNTRY_RE.search(raw)
         or EUROPE_REGION_WORD_RE.search(raw)
         or EUROPE_CITY_RE.search(raw)
@@ -204,6 +215,7 @@ class Command(BaseCommand):
             )
         rows.sort(key=lambda r: r["first_seen"], reverse=True)
 
+        os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
         with open(out, "w", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(
                 f, fieldnames=list(rows[0].keys()) if rows else ["first_seen"]

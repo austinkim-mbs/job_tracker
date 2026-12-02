@@ -16,7 +16,11 @@ from collections import defaultdict
 
 from django.core.management.base import BaseCommand
 
-from tracker.location_utils import classify_location, is_engineering_title
+from tracker.location_utils import (
+    ENGINEERING_TITLE_DB_PREFILTER,
+    classify_location,
+    is_engineering_title,
+)
 from tracker.models import Company, Posting
 
 
@@ -25,7 +29,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         qs = (
-            Posting.objects.filter(title__iregex=r"engineer(ing)?")
+            Posting.objects.filter(title__iregex=ENGINEERING_TITLE_DB_PREFILTER)
             .select_related("company")
             .prefetch_related("locations")
             .only("title", "location", "posted_at", "first_seen", "company_id")

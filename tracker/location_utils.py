@@ -10,13 +10,26 @@ of the fine-grained Location.city value used for display. A raw string can
 canonicalize to a specific city AND resolve to a region even when the two
 disagree in specificity (e.g. "Remote" -> region="remote", city=None).
 
-classify_location() intentionally returns is_confident=False for strings it
-can't place -- callers (the backfill command) should route those to a
-"confusing" file for manual review rather than guessing.
+Strings with no recognizable place resolve to region "other" / country
+"Other" (2026-11-30: no more manual-review queue); only an empty string is
+left unconfident. Strings that list several places ("SF, CA | NYC, NY",
+"Remote (United States | Canada)") are split by split_location_string() /
+expand_location_dict() into one Location each -- a posting can link to many.
+Matching runs on an accent-folded copy, so "Montréal" == "Montreal".
 """
 
 import re
+import unicodedata
 from dataclasses import dataclass
+
+
+def fold(text: str) -> str:
+    """Strip accents for matching ("Düsseldorf" -> "Dusseldorf")."""
+    text = text.replace("ß", "ss")
+    return "".join(
+        c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c)
+    )
+
 
 US_STATES = {
     "alabama": "AL",
@@ -90,7 +103,7 @@ US_COUNTRY_RE = re.compile(r"\bunited states\b|\bu\.s\.a?\.?(?!\w)", re.IGNORECA
 # lowercase are rare enough to fall through to REMOTE_US_RE or manual review.
 US_BARE_ABBR_RE = re.compile(r"\bUSA?\b")
 REMOTE_US_RE = re.compile(r"remote.{0,20}\b(us|usa|u\.s\.)\b", re.IGNORECASE)
-BARE_REMOTE_RE = re.compile(r"^\s*remote\s*$", re.IGNORECASE)
+BARE_REMOTE_RE = re.compile(r"^\s*remote(\s*,\s*remote)*\s*$", re.IGNORECASE)
 # Bare workplace-type descriptors carry zero geographic signal -- treat like
 # BARE_REMOTE (auto-accept as region "unknown", not "confusing": a human
 # reviewing "Hybrid" alone has nothing more to go on either).
@@ -195,6 +208,37 @@ US_CITIES = {
     "hoboken": ("Hoboken", "NJ"),
     "providence": ("Providence", "RI"),
     "portland, or": ("Portland", "OR"),
+    "cambridge, ma": ("Cambridge", "MA"),
+    "albuquerque": ("Albuquerque", "NM"),
+    "santa fe": ("Santa Fe", "NM"),
+    "tucson": ("Tucson", "AZ"),
+    "tempe": ("Tempe", "AZ"),
+    "el paso": ("El Paso", "TX"),
+    "fort worth": ("Fort Worth", "TX"),
+    "indianapolis": ("Indianapolis", "IN"),
+    "louisville": ("Louisville", "KY"),
+    "memphis": ("Memphis", "TN"),
+    "oklahoma city": ("Oklahoma City", "OK"),
+    "omaha": ("Omaha", "NE"),
+    "des moines": ("Des Moines", "IA"),
+    "boise": ("Boise", "ID"),
+    "spokane": ("Spokane", "WA"),
+    "tacoma": ("Tacoma", "WA"),
+    "redmond": ("Redmond", "WA"),
+    "kirkland": ("Kirkland", "WA"),
+    "reno": ("Reno", "NV"),
+    "honolulu": ("Honolulu", "HI"),
+    "anchorage": ("Anchorage", "AK"),
+    "jacksonville": ("Jacksonville", "FL"),
+    "fort lauderdale": ("Fort Lauderdale", "FL"),
+    "buffalo": ("Buffalo", "NY"),
+    "hartford": ("Hartford", "CT"),
+    "new haven": ("New Haven", "CT"),
+    "huntsville": ("Huntsville", "AL"),
+    "san bernardino": ("San Bernardino", "CA"),
+    "long beach": ("Long Beach", "CA"),
+    "el segundo": ("El Segundo", "CA"),
+    "culver city": ("Culver City", "CA"),
 }
 MAJOR_CITY_RE = re.compile(
     r"\b("
@@ -244,6 +288,73 @@ EUROPE_COUNTRIES = {
     "malta": "Malta",
     "slovenia": "Slovenia",
     "cyprus": "Cyprus",
+    "albania": "Albania",
+    "montenegro": "Montenegro",
+    "north macedonia": "North Macedonia",
+    "macedonia": "North Macedonia",
+    "bosnia": "Bosnia and Herzegovina",
+    "moldova": "Moldova",
+    "kosovo": "Kosovo",
+    "belarus": "Belarus",
+    "armenia": "Armenia",
+    "liechtenstein": "Liechtenstein",
+    "monaco": "Monaco",
+    # native-language names
+    "deutschland": "Germany",
+    "espana": "Spain",
+    "italia": "Italy",
+    "nederland": "Netherlands",
+    "osterreich": "Austria",
+    "schweiz": "Switzerland",
+    "suisse": "Switzerland",
+    "polska": "Poland",
+    "sverige": "Sweden",
+    "norge": "Norway",
+    "danmark": "Denmark",
+    "suomi": "Finland",
+    "cesko": "Czech Republic",
+}
+# ISO 3166 alpha-2 codes some ATSs put in the country field ("ee" for Tallinn).
+EUROPE_ISO2 = {
+    "gb",
+    "ie",
+    "de",
+    "fr",
+    "es",
+    "pt",
+    "it",
+    "nl",
+    "be",
+    "ch",
+    "at",
+    "se",
+    "no",
+    "dk",
+    "fi",
+    "pl",
+    "cz",
+    "ro",
+    "gr",
+    "hu",
+    "rs",
+    "hr",
+    "bg",
+    "sk",
+    "ee",
+    "lv",
+    "lt",
+    "ua",
+    "is",
+    "lu",
+    "mt",
+    "si",
+    "cy",
+    "al",
+    "me",
+    "mk",
+    "ba",
+    "md",
+    "xk",
 }
 EUROPE_COUNTRY_RE = re.compile(
     r"\b(" + "|".join(re.escape(c) for c in EUROPE_COUNTRIES) + r")\b", re.IGNORECASE
@@ -288,6 +399,81 @@ EUROPE_CITIES = {
     "bristol": ("Bristol", "UK"),
     "kyiv": ("Kyiv", "Ukraine"),
     "kiev": ("Kyiv", "Ukraine"),
+    "dusseldorf": ("Dusseldorf", "Germany"),
+    "munchen": ("Munich", "Germany"),
+    "koln": ("Cologne", "Germany"),
+    "stuttgart": ("Stuttgart", "Germany"),
+    "leipzig": ("Leipzig", "Germany"),
+    "dresden": ("Dresden", "Germany"),
+    "nuremberg": ("Nuremberg", "Germany"),
+    "nurnberg": ("Nuremberg", "Germany"),
+    "karlsruhe": ("Karlsruhe", "Germany"),
+    "lisboa": ("Lisbon", "Portugal"),
+    "tallinn": ("Tallinn", "Estonia"),
+    "riga": ("Riga", "Latvia"),
+    "kaunas": ("Kaunas", "Lithuania"),
+    "sofia": ("Sofia", "Bulgaria"),
+    "belgrade": ("Belgrade", "Serbia"),
+    "novi sad": ("Novi Sad", "Serbia"),
+    "zagreb": ("Zagreb", "Croatia"),
+    "ljubljana": ("Ljubljana", "Slovenia"),
+    "bratislava": ("Bratislava", "Slovakia"),
+    "tirana": ("Tirana", "Albania"),
+    "skopje": ("Skopje", "North Macedonia"),
+    "sarajevo": ("Sarajevo", "Bosnia and Herzegovina"),
+    "podgorica": ("Podgorica", "Montenegro"),
+    "chisinau": ("Chisinau", "Moldova"),
+    "cluj-napoca": ("Cluj-Napoca", "Romania"),
+    "cluj": ("Cluj-Napoca", "Romania"),
+    "iasi": ("Iasi", "Romania"),
+    "timisoara": ("Timisoara", "Romania"),
+    "wroclaw": ("Wroclaw", "Poland"),
+    "gdansk": ("Gdansk", "Poland"),
+    "poznan": ("Poznan", "Poland"),
+    "lodz": ("Lodz", "Poland"),
+    "brno": ("Brno", "Czech Republic"),
+    "seville": ("Seville", "Spain"),
+    "malaga": ("Malaga", "Spain"),
+    "bilbao": ("Bilbao", "Spain"),
+    "toulouse": ("Toulouse", "France"),
+    "nantes": ("Nantes", "France"),
+    "bordeaux": ("Bordeaux", "France"),
+    "lille": ("Lille", "France"),
+    "marseille": ("Marseille", "France"),
+    "grenoble": ("Grenoble", "France"),
+    "eindhoven": ("Eindhoven", "Netherlands"),
+    "utrecht": ("Utrecht", "Netherlands"),
+    "the hague": ("The Hague", "Netherlands"),
+    "antwerp": ("Antwerp", "Belgium"),
+    "ghent": ("Ghent", "Belgium"),
+    "gothenburg": ("Gothenburg", "Sweden"),
+    "malmo": ("Malmo", "Sweden"),
+    "aarhus": ("Aarhus", "Denmark"),
+    "espoo": ("Espoo", "Finland"),
+    "tampere": ("Tampere", "Finland"),
+    "cork": ("Cork", "Ireland"),
+    "galway": ("Galway", "Ireland"),
+    "glasgow": ("Glasgow", "UK"),
+    "leeds": ("Leeds", "UK"),
+    "belfast": ("Belfast", "UK"),
+    "cardiff": ("Cardiff", "UK"),
+    "turin": ("Turin", "Italy"),
+    "torino": ("Turin", "Italy"),
+    "milano": ("Milan", "Italy"),
+    "roma": ("Rome", "Italy"),
+    "bologna": ("Bologna", "Italy"),
+    "basel": ("Basel", "Switzerland"),
+    "lausanne": ("Lausanne", "Switzerland"),
+    "graz": ("Graz", "Austria"),
+    "wien": ("Vienna", "Austria"),
+    "valletta": ("Valletta", "Malta"),
+    "limassol": ("Limassol", "Cyprus"),
+    "nicosia": ("Nicosia", "Cyprus"),
+    "thessaloniki": ("Thessaloniki", "Greece"),
+    "lviv": ("Lviv", "Ukraine"),
+    "kharkiv": ("Kharkiv", "Ukraine"),
+    "warszawa": ("Warsaw", "Poland"),
+    "praha": ("Prague", "Czech Republic"),
 }
 EUROPE_CITY_RE = re.compile(
     r"\b("
@@ -298,19 +484,57 @@ EUROPE_CITY_RE = re.compile(
 
 # Defensive: catch other-continent (non-US, non-Europe) signals so they don't
 # fall through to "unknown" and get misread as ambiguous-but-maybe-US/EU.
-OTHER_RE = re.compile(
-    r"\b(india|bangalore|bengaluru|mumbai|delhi|hyderabad|pune|chennai|kolkata|ahmedabad|"
-    r"gurgaon|gurugram|noida|singapore|australia|sydney|melbourne|canada|toronto|vancouver|"
-    r"montreal|calgary|ottawa|mississauga|ontario|alberta|qu[eé]bec|"
-    r"japan|tokyo|osaka|china|beijing|shanghai|shenzhen|guangzhou|hong kong|taiwan|"
-    r"taipei|korea|seoul|philippines|manila|indonesia|jakarta|malaysia|kuala lumpur|thailand|"
-    r"bangkok|vietnam|hanoi|ho chi minh|new zealand|auckland|south africa|cape town|mexico|"
-    r"brazil|brasil|s[aã]o paulo|belo horizonte|buenos aires|argentina|colombia|bogot[aá]|"
-    r"chile|santiago|peru|lima|costa rica|panama|nigeria|lagos|kenya|nairobi|egypt|cairo|israel|"
-    r"tel aviv|dubai|uae|united arab emirates|saudi arabia|turkey|istanbul|kazakhstan|"
-    r"pakistan|bangladesh)\b",
+# Split into countries and cities: an explicit US state beats a same-named
+# foreign *city* ("Melbourne, Florida", "Vancouver, WA") but not a foreign
+# *country* mention, which signals a genuine multi-country string.
+# "(?<!new )mexico" keeps "New Mexico" from reading as Mexico.
+OTHER_COUNTRY_RE = re.compile(
+    r"\b(india|singapore|australia|canada|ontario|alberta|quebec|british columbia|"
+    r"japan|china|hong kong|taiwan|korea|philippines|indonesia|malaysia|thailand|"
+    r"vietnam|new zealand|south africa|(?<!new )mexico|brazil|brasil|argentina|colombia|"
+    r"chile|peru|costa rica|panama|uruguay|ecuador|guatemala|dominican republic|"
+    r"venezuela|bolivia|paraguay|el salvador|honduras|nicaragua|jamaica|"
+    r"nigeria|kenya|egypt|israel|uae|united arab emirates|saudi arabia|qatar|bahrain|"
+    r"kuwait|oman|jordan|lebanon|morocco|tunisia|algeria|ghana|ethiopia|uganda|"
+    r"rwanda|tanzania|turkey|turkiye|kazakhstan|uzbekistan|pakistan|bangladesh|"
+    r"sri lanka|nepal)\b",
     re.IGNORECASE,
 )
+OTHER_CITY_RE = re.compile(
+    r"\b(bangalore|bengaluru|mumbai|delhi|new delhi|hyderabad|pune|chennai|kolkata|"
+    r"ahmedabad|gurgaon|gurugram|noida|sydney|melbourne|brisbane|perth|toronto|"
+    r"vancouver|montreal|calgary|ottawa|mississauga|waterloo|edmonton|"
+    r"tokyo|osaka|beijing|shanghai|shenzhen|guangzhou|taipei|seoul|manila|jakarta|"
+    r"kuala lumpur|bangkok|hanoi|ho chi minh|auckland|cape town|johannesburg|"
+    r"sao paulo|belo horizonte|rio de janeiro|buenos aires|bogota|medellin|santiago|"
+    r"lima|montevideo|quito|monterrey|guadalajara|lagos|nairobi|cairo|tel aviv|"
+    r"dubai|abu dhabi|riyadh|jeddah|doha|amman|beirut|casablanca|accra|addis ababa|"
+    r"kampala|kigali|istanbul|ankara|karachi|lahore|dhaka|colombo|almaty|tashkent)\b",
+    re.IGNORECASE,
+)
+# US state codes that are also ISO country codes ("Bangalore, IN" is India,
+# "Toronto, CA" is Canada) -- these only count as a US state when no foreign
+# city is named alongside them.
+COUNTRY_CODE_LIKE_STATES = {
+    "AL",
+    "AR",
+    "CA",
+    "CO",
+    "DE",
+    "GA",
+    "ID",
+    "IL",
+    "IN",
+    "MA",
+    "MD",
+    "ME",
+    "MN",
+    "MT",
+    "NE",
+    "PA",
+    "SC",
+    "VA",
+}
 
 # Genuinely carries zero location signal -- a human reviewing "Distributed" or
 # "Location TBD" has nothing more to go on than the classifier does, so these
@@ -337,7 +561,7 @@ class LocationClassification:
 
 
 def classify_location(location: str) -> LocationClassification:
-    loc = (location or "").strip()
+    loc = fold((location or "").strip())
 
     if not loc:
         return LocationClassification(None, "", "", "unknown", is_confident=False)
@@ -348,7 +572,9 @@ def classify_location(location: str) -> LocationClassification:
     if BARE_WORKPLACE_TYPE_RE.match(loc):
         return LocationClassification(None, "", "", "unknown", is_confident=True)
 
-    other = OTHER_RE.search(loc)
+    other_country = OTHER_COUNTRY_RE.search(loc)
+    other_city = OTHER_CITY_RE.search(loc)
+    other = other_country or other_city
     other_region_word = OTHER_REGION_WORD_RE.search(loc)
     europe_country = EUROPE_COUNTRY_RE.search(loc) or EUROPE_REGION_WORD_RE.search(loc)
     europe_city = EUROPE_CITY_RE.search(loc)
@@ -371,8 +597,25 @@ def classify_location(location: str) -> LocationClassification:
     # "ambiguous". Doesn't override a genuine second-country mention
     # (europe_country/other/other_region_word), since that's a real
     # multi-location string, not a name collision.
-    strong_us = bool(us_state_abbr or (us_state_name and us_country))
-    if strong_us and not (europe_country or other or other_region_word):
+    #
+    # A full state name with an explicit US mention, or a state code that
+    # can't be a country code, also beats a same-named foreign city
+    # ("Melbourne, Florida, United States", "Vancouver, WA").
+    abbr_is_safe = bool(us_state_abbr) and (
+        us_state_abbr.group(1).upper() not in COUNTRY_CODE_LIKE_STATES
+        or not (other_city or europe_city)
+    )
+    strong_us = abbr_is_safe or bool(us_state_name and us_country)
+    # "United States" spelled out plus a state settles it even when the town
+    # shares a country's name ("Lebanon, Ohio, United States", "Ontario,
+    # California, United States", "Macedonia, OH, United States").
+    explicit_us = bool(
+        (US_COUNTRY_RE.search(loc) or US_BARE_ABBR_RE.search(loc))
+        and (us_state_abbr or us_state_name)
+    )
+    if explicit_us or (
+        strong_us and not (europe_country or other_country or other_region_word)
+    ):
         state = (
             us_state_abbr.group(1).upper()
             if us_state_abbr
@@ -382,14 +625,25 @@ def classify_location(location: str) -> LocationClassification:
             None, state, "United States", "us", is_confident=True
         )
 
-    us_hit = bool(us_state_abbr or us_state_name or us_country or us_city)
+    # A country-code-like state ("IN", "CA") next to a foreign city is the
+    # country code, not a US state -- it doesn't count as a US signal.
+    us_hit = bool(abbr_is_safe or us_state_name or us_country or us_city)
     europe_hit = bool(europe_country or europe_city)
     other_hit = bool(other or other_region_word)
 
-    # Mixed signals (e.g. "Austin, TX or Bangalore", "London or NYC") --
-    # genuinely ambiguous, a human should decide rather than us guessing.
+    # Mixed signals that survived splitting. Within one place-string these
+    # are usually name collisions ("San Jose, Costa Rica"), so an explicitly
+    # named country wins over a city name. With no country named on either
+    # side (a real multi-place string without separators), prefer US, then
+    # Europe -- the most useful bucket for a US job search.
     if sum([other_hit, europe_hit, us_hit]) > 1:
-        return LocationClassification(None, "", "", "unknown", is_confident=False)
+        if (other_country or other_region_word) and not europe_country:
+            return LocationClassification(None, "", "", "other", is_confident=True)
+        if europe_country and not (other_country or other_region_word):
+            return LocationClassification(None, "", "", "europe", is_confident=True)
+        if us_hit:
+            return LocationClassification(None, "", "", "us", is_confident=True)
+        return LocationClassification(None, "", "", "europe", is_confident=True)
 
     if other_region_word:
         return LocationClassification(None, "", "", "other", is_confident=True)
@@ -428,20 +682,103 @@ def classify_location(location: str) -> LocationClassification:
     if global_remote:
         return LocationClassification(None, "", "", "remote", is_confident=True)
 
-    # No recognized signal at all -- don't guess, flag for review.
-    return LocationClassification(None, "", "", "unknown", is_confident=False)
+    # No recognized place at all -- bucket as Other rather than queue it for
+    # manual review ("Statistician Network", an unlisted city).
+    return LocationClassification(None, "", "Other", "other", is_confident=True)
+
+
+# Separators between distinct places. " or " / " and " must be lowercase
+# words: "OR" is Oregon in "Portland, OR". Comma is handled separately below.
+LOCATION_SEPARATOR_RE = re.compile(r"\s*(?:\||;|/|&|\+)\s*|\s+(?:and|or)\s+")
+REMOTE_PAREN_RE = re.compile(r"^(remote)\s*[\(\[]\s*(.+?)\s*[\)\]]?$", re.IGNORECASE)
+
+
+def _split_city_state_pairs(part: str) -> list[str]:
+    """ "San Francisco, CA, New York, NY" -> two places. Only splits when every
+    second token is a US state code, so "Albuquerque, New Mexico, United
+    States" stays one place."""
+    tokens = [t.strip() for t in part.split(",") if t.strip()]
+    if len(tokens) >= 4 and len(tokens) % 2 == 0:
+        if all(t.upper() in STATE_ABBRS for t in tokens[1::2]):
+            return [f"{c}, {s}" for c, s in zip(tokens[0::2], tokens[1::2])]
+    return [part]
+
+
+# Names that contain a separator but are one place.
+UNSPLITTABLE_NAMES = ("bosnia & herzegovina", "trinidad & tobago", "antigua & barbuda")
+
+
+def _top_level_split(text: str) -> list[str]:
+    """Split on LOCATION_SEPARATOR_RE, ignoring separators inside parentheses
+    ("Canada - Remote (ON, AB, BC, or NS Only)" is one place) and inside
+    UNSPLITTABLE_NAMES. Works on a masked copy so cut points map back to the
+    original text."""
+    masked = list(text)
+    depth = 0
+    for i, ch in enumerate(text):
+        if ch in "([":
+            depth += 1
+        elif ch in ")]":
+            depth = max(depth - 1, 0)
+        elif depth:
+            masked[i] = "_"
+    lowered = text.lower()
+    for name in UNSPLITTABLE_NAMES:
+        start = lowered.find(name)
+        if start >= 0:
+            for i in range(start, start + len(name)):
+                masked[i] = "_"
+    pieces, last = [], 0
+    for m in LOCATION_SEPARATOR_RE.finditer("".join(masked)):
+        pieces.append(text[last : m.start()])
+        last = m.end()
+    pieces.append(text[last:])
+    return pieces
+
+
+def split_location_string(location: str) -> list[str]:
+    """Split a free-text location listing several places into one string per
+    place. A single place comes back as a one-item list."""
+    text = (location or "").strip()
+    if not text:
+        return []
+    if NON_INFORMATIVE_RE.match(fold(text)):  # "N/A" is not two places
+        return [text]
+    remote = REMOTE_PAREN_RE.match(text)
+    if remote and LOCATION_SEPARATOR_RE.search(remote.group(2)):
+        inner = LOCATION_SEPARATOR_RE.split(remote.group(2))
+        return [f"Remote - {p.strip(' ,')}" for p in inner if p.strip(" ,")]
+    parts = []
+    for piece in _top_level_split(text):
+        piece = piece.strip(" ,")
+        if piece:
+            parts.extend(_split_city_state_pairs(piece))
+    if any(len(p) < 2 for p in parts):  # a stray fragment: don't trust the split
+        return [text]
+    seen, out = set(), []
+    for p in parts:
+        if p.lower() not in seen:
+            seen.add(p.lower())
+            out.append(p)
+    return out or [text]
 
 
 def country_to_region(country: str) -> str:
     """For dicts that already carry structured country data (Ashby's
     postalAddress.addressCountry) -- trust the given country/city rather than
     re-deriving them from a string, but still need a region bucket."""
-    c = (country or "").strip().lower()
+    c = fold((country or "").strip().lower())
     if not c:
         return "unknown"
     if c in ("us", "usa", "united states", "united states of america"):
         return "us"
-    if c in EUROPE_COUNTRIES or c in {v.lower() for v in EUROPE_COUNTRIES.values()}:
+    if c in ("gbr", "deu", "fra", "esp", "prt", "ita", "nld", "irl", "pol", "swe"):
+        return "europe"
+    if (
+        c in EUROPE_COUNTRIES
+        or c in EUROPE_ISO2
+        or c in {v.lower() for v in EUROPE_COUNTRIES.values()}
+    ):
         return "europe"
     return "other"
 
@@ -474,6 +811,25 @@ def classify_location_dict(loc: dict) -> dict:
     return {**loc, "region": "unknown"}
 
 
+def expand_location_dict(loc: dict) -> list[dict]:
+    """classify_location_dict(), but a free-text city string that lists
+    several places becomes one dict per place. Structured entries (country
+    present) are never split."""
+    if loc.get("country"):
+        return [classify_location_dict(loc)]
+    parts = split_location_string(loc.get("city", ""))
+    if len(parts) <= 1:
+        return [classify_location_dict(loc)]
+    out, seen = [], set()
+    for part in parts:
+        d = classify_location_dict({"city": part, "state": "", "country": ""})
+        key = (d.get("city", ""), d.get("state", ""), d.get("country", ""))
+        if key not in seen:
+            seen.add(key)
+            out.append(d)
+    return out
+
+
 # Broad "employs engineers" signal for company-level flagging -- deliberately
 # WIDER than score_bay_area_postings.py's SWE_TITLE_PATTERNS (which is scoped
 # to the candidate's resume fit and excludes DevOps/SRE/QA/Data/ML/Security
@@ -481,6 +837,13 @@ def classify_location_dict(loc: dict) -> dict:
 # those disciplines should count; only non-technical titles that happen to
 # use the word "engineer" (Sales/Solutions/Support/Field/Release Engineer)
 # are excluded.
+#
+# "Developer"/"Programmer" count too (added 2026-12-01): many companies title
+# SWE roles "Full-Stack Software Developer" and never use "engineer" -- 287
+# active companies (e.g. Finni Health) were invisible to ranking because of
+# it. The non-software "developer" titles (business developer, DevRel,
+# curriculum/content developer, energy project developer, CNC programmer)
+# are excluded below.
 ENGINEERING_TITLE_RE = re.compile(r"\bengineer(ing)?\b", re.IGNORECASE)
 NON_ENGINEERING_TITLE_RE = re.compile(
     r"sales engineer|solutions? engineer|support engineer|field engineer|"
@@ -488,9 +851,25 @@ NON_ENGINEERING_TITLE_RE = re.compile(
     r"revenue engineer|deal engineer",
     re.IGNORECASE,
 )
+# Only consulted when the title did NOT already match ENGINEERING_TITLE_RE, so
+# e.g. "DevRel Engineer" / "CNC Controls Engineer" keep counting as before.
+DEVELOPER_TITLE_RE = re.compile(r"\bdeveloper\b|\bprogrammer\b", re.IGNORECASE)
+NON_SOFTWARE_DEVELOPER_TITLE_RE = re.compile(
+    r"business developer|developer relations|developer advoca|devrel|"
+    r"developer marketing|developer community|developer ecosystem|"
+    r"developer evangel|curriculum developer|content developer|"
+    r"course developer|instructional developer|project developer|"
+    r"real estate developer|land developer|cnc|machinist|plc programmer",
+    re.IGNORECASE,
+)
+# Cheap DB-side prefilter (Posting.title__iregex) matching a superset of what
+# is_engineering_title() accepts; the Python check is still applied after.
+ENGINEERING_TITLE_DB_PREFILTER = r"engineer|developer|programmer"
 
 
 def is_engineering_title(title: str) -> bool:
-    return bool(
-        ENGINEERING_TITLE_RE.search(title)
-    ) and not NON_ENGINEERING_TITLE_RE.search(title)
+    if ENGINEERING_TITLE_RE.search(title):
+        return not NON_ENGINEERING_TITLE_RE.search(title)
+    return bool(DEVELOPER_TITLE_RE.search(title)) and not (
+        NON_SOFTWARE_DEVELOPER_TITLE_RE.search(title)
+    )

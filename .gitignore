@@ -44,3 +44,18 @@ vantagescore_*.txt
 # dj_config/settings.py and urls.py
 interview_funnel/
 eval_classifier.py
+
+# Task Scheduler jobs (local paths / machine-specific) and their run logs
+scheduled_*.ps1
+logs/onboard_companies_*.log
+
+# Scratch dir: personal data, one-off analyses, resumes, exports, DB backups
+scratch/*
+!scratch/.gitkeep
+# resumes anywhere in the tree
+*resume*.pdf
+*Resume*.pdf
+*resume*.txt
+*Resume*.txt
+*resume*.docx
+*Resume*.docx

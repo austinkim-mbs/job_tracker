@@ -22,7 +22,7 @@ from django.core.management.base import BaseCommand
 from comp_parser import parse_comp_range
 from tracker.location_utils import (
     classify_location,
-    classify_location_dict,
+    expand_location_dict,
     is_engineering_title,
 )
 from tracker.models import Company, Posting
@@ -111,7 +111,7 @@ def ingest_files(files: list[str], batch_size: int = BATCH_SIZE, stdout=None) ->
                     avg_comp, lowest_comp = parse_comp_range(p.get("description", ""))
                     raw_locations = p.get("locations")
                     enriched = (
-                        [classify_location_dict(loc) for loc in raw_locations]
+                        [d for loc in raw_locations for d in expand_location_dict(loc)]
                         if raw_locations is not None
                         else None
                     )

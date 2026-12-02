@@ -12,7 +12,12 @@ see Company.preference_rank docstring) unless --force is passed.
 
 from django.core.management.base import BaseCommand
 
-from tracker.location_utils import US_STATES, classify_location, is_engineering_title
+from tracker.location_utils import (
+    ENGINEERING_TITLE_DB_PREFILTER,
+    US_STATES,
+    classify_location,
+    is_engineering_title,
+)
 from tracker.models import Company, Posting
 
 TIER1_STATES = {"CA", "NY"}
@@ -48,7 +53,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         qs = (
-            Posting.objects.filter(title__iregex=r"engineer(ing)?")
+            Posting.objects.filter(title__iregex=ENGINEERING_TITLE_DB_PREFILTER)
             .prefetch_related("locations")
             .only("title", "location", "company_id")
         )

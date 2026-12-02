@@ -80,8 +80,8 @@ python score_bay_area_postings.py
 ```
 
 This is a deterministic keyword/regex scorer, not an LLM call — fast, free, safe to
-re-run. It writes a fresh CSV one directory above the repo root
-(`../bay_area_fullstack_postings_scored.csv` relative to this file) and
+re-run. It writes a fresh CSV to the gitignored scratch dir
+(`scratch/exports/bay_area_fullstack_postings_scored.csv` in the repo) and
 overwrites the previous run's output.
 
 If the user's `/init` answers meant this script was customized for a

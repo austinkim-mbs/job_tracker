@@ -1,6 +1,6 @@
 """
 Stage 1 gatekeeper: score Bay Area + remote-US SWE/Fullstack postings (last
-3 months) against the candidate's resume. Deterministic keyword/seniority
+3 months) for a full-stack candidate. Deterministic keyword/seniority
 scoring -- no LLM calls, so it's fast and free to re-run. Postings marked
 stage1_pass=yes are the ones `manage.py score_postings` (Stage 2,
 resume_scorer.py) spends API calls on.
@@ -9,15 +9,6 @@ The description-level keyword rules (categories, stack mismatch, hardware
 signal, domain bonus) live in tracker/features.py and are extracted once per
 description at ingest; this script only combines them with the title. The
 title/location query rules stay here.
-
-Candidate profile (from Resume v12.pdf):
-  ~4.75 YOE combined
-  languages: Python, TypeScript, Java, MySQL
-  backend:   Django, Node.js, REST APIs, GraphQL, API design, data modeling
-  frontend:  React, Redux, D3, Material-UI, HTML5, CSS3
-  infra:     Docker, Docker Compose, CI/CD, Prefect, Terraform, AWS, GitHub Actions
-  data:      Pandas, Numpy, Jupyter
-  domain:    Life sciences / biotech / R&D data platforms
 
 Run: python score_bay_area_postings.py
 """
@@ -44,7 +35,10 @@ from tracker.features import (  # noqa: E402,F401  (re-exported for older import
 from tracker.models import Posting  # noqa: E402
 
 OUT_PATH = os.path.join(
-    os.path.dirname(__file__), "..", "bay_area_fullstack_postings_scored.csv"
+    os.path.dirname(os.path.abspath(__file__)),
+    "scratch",
+    "exports",
+    "bay_area_fullstack_postings_scored.csv",
 )
 
 BAY_AREA_CITIES = [
@@ -230,6 +224,7 @@ def main():
         "ats_notes",
         "url",
     ]
+    os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)
     with open(OUT_PATH, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()

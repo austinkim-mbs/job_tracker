@@ -72,7 +72,7 @@ constraints reported separately, career-direction fit (High/Medium/Low),
 the seven output sections, and the "do not equate" list. Show the rubric
 only before the first posting scored in a conversation.
 
-For the running comparison (section 7), read `../fit_scores.csv` (one
+For the running comparison (section 7), read `scratch/fit_scores.csv` (one
 directory above the repo root) if it exists, and after scoring append one row
 (`date,company,role,fit_score,confidence,main_gap,priority,url`), creating
 the file with that header if needed. Scores from the older rubrics
